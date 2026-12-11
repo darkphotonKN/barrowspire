@@ -14,22 +14,24 @@ import (
 )
 
 /*
-	The turn-in (FS-VHYYH §C R24, §F R38–R44, R46, R47; ADR-0123).
+	The turn-in (FS-VHYYH §C R24, §F R38–R47; ADR-0123, ADR-0124, ADR-0125).
 
 	A ready quest handed to its turn-in NPC is paid in a fixed order:
 
 	1. Items first, into the bag, all of them in one call or none. A bag too
-	   full refuses the turn-in bag_full, nothing given. Any other failure
-	   answers try_again and the quest stays ready to turn in: the grant may
-	   have landed, and the next turn-in's grant, under the same key, answers
-	   that it already had.
+	   full refuses the turn-in bag_full, nothing given. Any other failure is
+	   tried again, up to three tries (reward_tries.go, ADR-0125); still
+	   failing, it answers try_again and the quest stays ready to turn in: the
+	   grant may have landed, and the next turn-in's grant, under the same
+	   key, answers that it already had. Items are never mailed.
 	2. Then, in one transaction, the quest becomes paying out and its gold and
 	   experience are stored as owed rewards (done at once when it owes none).
 	3. Then each owed reward is given through its own service, under the same
-	   key on every attempt; each that lands is recorded, and the quest is done
-	   with the last. Experience of unknown outcome stays owed, for payOwed to
-	   try again, as the same call, at the character's next seat (R45). Gold
-	   whose credit does not land is mailed at once instead (letter.go,
+	   key on every attempt, up to three tries each (ADR-0125); each that lands
+	   is recorded, and the quest is done with the last. Experience still of
+	   unknown outcome after its tries stays owed, for payOwed to try again,
+	   as the same call, at the character's next seat (R45). Gold whose credit
+	   does not land in its tries is mailed instead (mailbox_letter.go,
 	   ADR-0124): its letter's gold carries the credit's own key, so the claim
 	   replays that credit and the gold is never given twice.
 
@@ -84,8 +86,10 @@ func (p Payers) complete() bool {
 
 // payoutTimeout bounds the payment of the owed rewards of one turn-in, on a
 // context of its own: once the quest is paying out, a command that spent its
-// budget on the items still pays what it owes.
-const payoutTimeout = 5 * time.Second
+// budget on the items still pays what it owes. It holds the gold's and the
+// experience's tries, each at their longest (rewardCallsBound), and 2.5 s
+// more to record them: 10 s.
+const payoutTimeout = 2*rewardCallsBound + 2500*time.Millisecond
 
 // mailTimeout bounds the mailing of owed gold, on a context of its own: a
 // credit that ran out the payout's time is still mailed.
@@ -284,7 +288,7 @@ func (m *Module) turnIn(ctx context.Context, memberID uuid.UUID, t *tracker, que
 	if state == StatePayingOut {
 		payCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), payoutTimeout)
 		defer cancel()
-		paid := m.payOwed(payCtx, memberID, t, c, owed, creditThenMail)
+		paid := m.payOwed(payCtx, memberID, t, c, owed, creditThenMail, m.payRetry)
 		given.Gold, given.Experience = paid.given.Gold, paid.given.Experience
 		mailed, state = paid.mailed, paid.state
 	}
@@ -309,8 +313,10 @@ func notReadyRefusal(state State, has bool) *Refusal {
 }
 
 // grantItems grants the quest's item rewards into the character's bag in one
-// call (R39): a full bag refuses bag_full, anything else short of landing
-// answers try_again, and the quest stays ready either way (R44).
+// call (R39), tried up to three times under the same grant id within the
+// command's own time (ADR-0125): a full bag refuses bag_full at once, anything
+// else short of landing answers try_again, and the quest stays ready either
+// way (R44).
 func (m *Module) grantItems(ctx context.Context, memberID uuid.UUID, c Completion, key rewardKey, rewards []ItemReward) error {
 	grants := make([]types.TemplateGrant, len(rewards))
 	for i, item := range rewards {
@@ -318,10 +324,16 @@ func (m *Module) grantItems(ctx context.Context, memberID uuid.UUID, c Completio
 	}
 	stage := turnInStage{memberID: memberID, c: c, key: key}
 
-	already, err := m.payers.Bag.GrantTemplatesToBag(ctx, key.items(), c.CharacterID, grants)
+	var already bool
+	tries, err := m.payRetry.try(ctx, func(attempt int, err error) {
+		stage.warn(ctx, "Quest reward try failed", "reward", "items", "reward_key", key.items(), "attempt", attempt, "attempts", m.payRetry.attempts, "error", err)
+	}, func(ctx context.Context) (err error) {
+		already, err = m.payers.Bag.GrantTemplatesToBag(ctx, key.items(), c.CharacterID, grants)
+		return err
+	})
 	switch {
 	case err == nil:
-		stage.info(ctx, "Quest items granted", "items", key.items(), "already_granted", already)
+		stage.info(ctx, "Quest items granted", "items", key.items(), "already_granted", already, "tries", tries)
 		return nil
 	case errors.Is(err, types.ErrBagFull):
 		stage.info(ctx, "Quest items refused, the bag is full", "items", key.items(), "error", err)
@@ -332,7 +344,7 @@ func (m *Module) grantItems(ctx context.Context, memberID uuid.UUID, c Completio
 		stage.error(ctx, "Quest item template missing from items-service", "items", key.items(), "error", err)
 		return refuse(wordsTryAgain, ReasonTryAgain, "items: %w", err)
 	default:
-		stage.warn(ctx, "Quest items not known granted", "items", key.items(), "error", err)
+		stage.warn(ctx, "Quest items not known granted", "items", key.items(), "tries", tries, "error", err)
 		return refuse(wordsTryAgain, ReasonTryAgain, "items: %w", err)
 	}
 }
@@ -380,8 +392,9 @@ func (m *Module) beginPayout(ctx context.Context, memberID uuid.UUID, t *tracker
 
 /**
 * payOwed gives each owed reward of the completion through its own service,
-* under its key (R42), records each that lands, and moves the quest to done
-* once none is left owed (R43). Experience whose call answers nothing certain
+* under its key (R42), each call tried as tries says (a turn-in's three, a
+* seat's one; ADR-0125), records each that lands, and moves the quest to done
+* once none is left owed (R43). Experience whose tries answer nothing certain
 * stays owed, to be tried again as the same call (R44, R45); experience whose
 * character is gone for good is given up. Gold goes by gold: credited first
 * and mailed when the credit does not land, or mailed at once (ADR-0124);
@@ -391,7 +404,7 @@ func (m *Module) beginPayout(ctx context.Context, memberID uuid.UUID, t *tracker
 * is stored as owed, at a later seat. The caller holds the member's guard;
 * ctx carries the member's credential.
 **/
-func (m *Module) payOwed(ctx context.Context, memberID uuid.UUID, t *tracker, c Completion, owed []OwedReward, gold goldPath) payout {
+func (m *Module) payOwed(ctx context.Context, memberID uuid.UUID, t *tracker, c Completion, owed []OwedReward, gold goldPath, tries payRetry) payout {
 	paid := payout{given: Given{Items: []ItemReward{}}, state: StatePayingOut}
 	var unpaid []OwedReward
 	for _, reward := range owed {
@@ -399,7 +412,7 @@ func (m *Module) payOwed(ctx context.Context, memberID uuid.UUID, t *tracker, c 
 			unpaid = append(unpaid, reward)
 			continue
 		}
-		outcome, settled := m.pay(ctx, memberID, c, reward)
+		outcome, settled := m.pay(ctx, memberID, c, reward, tries)
 		if !settled {
 			if reward.Kind == RewardGold {
 				unpaid = append(unpaid, reward)
@@ -474,24 +487,36 @@ func (m *Module) mailGold(ctx context.Context, memberID uuid.UUID, t *tracker, c
 	return true, done
 }
 
-// pay makes one owed reward's call: settled with its outcome when it landed
-// or never can, not settled when it stays owed.
-func (m *Module) pay(ctx context.Context, memberID uuid.UUID, c Completion, reward OwedReward) (RewardOutcome, bool) {
+// pay makes one owed reward's call, tried as tries says: settled with its
+// outcome when it landed or never can, not settled when it stays owed.
+func (m *Module) pay(ctx context.Context, memberID uuid.UUID, c Completion, reward OwedReward, tries payRetry) (RewardOutcome, bool) {
 	questKey := rewardKeyOf(c)
 	key := questKey.of(reward.Kind)
 	stage := turnInStage{memberID: memberID, c: c, key: questKey}
+	failed := func(attempt int, err error) {
+		stage.warn(ctx, "Quest reward try failed", "reward", reward.Kind, "reward_key", key, "amount", reward.Amount,
+			"attempt", attempt, "attempts", tries.attempts, "error", err)
+	}
 	switch reward.Kind {
 	case RewardGold:
-		applied, err := m.payers.Purse.Credit(ctx, reward.Amount, key)
+		var applied bool
+		made, err := tries.try(ctx, failed, func(ctx context.Context) (err error) {
+			applied, err = m.payers.Purse.Credit(ctx, reward.Amount, key)
+			return err
+		})
 		if err != nil {
-			stage.warn(ctx, "Quest reward stays owed", "reward", reward.Kind, "reward_key", key, "amount", reward.Amount, "error", err)
+			stage.warn(ctx, "Quest reward stays owed", "reward", reward.Kind, "reward_key", key, "amount", reward.Amount, "tries", made, "error", err)
 			return "", false
 		}
-		stage.info(ctx, "Quest reward landed", "reward", reward.Kind, "reward_key", key, "amount", reward.Amount, "applied", applied)
+		stage.info(ctx, "Quest reward landed", "reward", reward.Kind, "reward_key", key, "amount", reward.Amount, "applied", applied, "tries", made)
 		return RewardLanded, true
 
 	case RewardExperience:
-		grant, err := m.payers.Progression.GrantKeyedExperience(ctx, memberID, c.CharacterID, key, reward.Amount)
+		var grant types.ExperienceGrant
+		made, err := tries.try(ctx, failed, func(ctx context.Context) (err error) {
+			grant, err = m.payers.Progression.GrantKeyedExperience(ctx, memberID, c.CharacterID, key, reward.Amount)
+			return err
+		})
 		switch {
 		case errors.Is(err, types.ErrCharacterNotFound):
 			// deleted, or not the member's: nothing can ever land, and a
@@ -499,7 +524,7 @@ func (m *Module) pay(ctx context.Context, memberID uuid.UUID, c Completion, rewa
 			stage.error(ctx, "Quest reward given up, the character is gone", "reward", reward.Kind, "reward_key", key, "amount", reward.Amount, "error", err)
 			return RewardGivenUp, true
 		case err != nil:
-			stage.warn(ctx, "Quest reward stays owed", "reward", reward.Kind, "reward_key", key, "amount", reward.Amount, "error", err)
+			stage.warn(ctx, "Quest reward stays owed", "reward", reward.Kind, "reward_key", key, "amount", reward.Amount, "tries", made, "error", err)
 			return "", false
 		}
 		var added int64
@@ -508,7 +533,7 @@ func (m *Module) pay(ctx context.Context, memberID uuid.UUID, c Completion, rewa
 		}
 		m.game.ExperienceGranted(memberID, c.CharacterID, added, grant)
 		stage.info(ctx, "Quest reward landed", "reward", reward.Kind, "reward_key", key, "amount", reward.Amount,
-			"applied", grant.Applied, "level", grant.Level, "experience", grant.Experience)
+			"applied", grant.Applied, "level", grant.Level, "experience", grant.Experience, "tries", made)
 		return RewardLanded, true
 
 	default:

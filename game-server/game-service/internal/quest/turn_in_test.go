@@ -17,7 +17,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 )
 
 // FS-VHYYH §C R24, R27; §F R38–R44, R46, R47; ADR-0123. I-VHYYH-10.
@@ -35,16 +37,28 @@ type fakePayers struct {
 	minted int
 	// every grant id asked, in order
 	grantCalls []string
-	// the next grant answers this and mints nothing
-	bagErr error
-	// the next grant mints and then answers errUnknownOutcome
-	bagLosesAnswer bool
+	// the next grant answers this and mints nothing; with bagFailures above
+	// 0, that many more grants do
+	bagErr      error
+	bagFailures int
+	// the next bagLosesAnswers grants each mint, when not granted before,
+	// and then answer errUnknownOutcome
+	bagLosesAnswers int
 
 	// keys credited, with the gold
 	credits     map[string]int64
 	creditCalls []string
-	// every credit answers this and credits nothing
-	purseErr error
+	// every credit answers this and credits nothing; with purseFailures
+	// above 0, only that many more credits do, and the rest go through
+	purseErr      error
+	purseFailures int
+	// the next credit credits and then answers errUnknownOutcome
+	creditLosesAnswer bool
+	// the next creditHangs credits each wait for their context to end, which
+	// answers the context's error and credits nothing
+	creditHangs int
+	// called at each credit, before anything else
+	onCredit func()
 	// the next credit waits for it to close, or for its context to end,
 	// which answers the context's error and credits nothing
 	creditHold chan struct{}
@@ -55,8 +69,10 @@ type fakePayers struct {
 	experience  map[string]int64
 	total       int64
 	grantXPCall []string
-	// every experience grant answers this and adds nothing
-	progressionErr error
+	// every experience grant answers this and adds nothing; with
+	// progressionFailures above 0, only that many more grants do
+	progressionErr      error
+	progressionFailures int
 	// the next experience grant waits for it to close, or for its context to
 	// end, which answers the context's error and adds nothing
 	experienceHold chan struct{}
@@ -78,21 +94,23 @@ func (p *fakePayers) GrantTemplatesToBag(_ context.Context, grantID string, _ uu
 	p.grantCalls = append(p.grantCalls, grantID)
 	if p.bagErr != nil {
 		err := p.bagErr
-		p.bagErr = nil
+		if p.bagFailures--; p.bagFailures <= 0 {
+			p.bagErr = nil
+		}
 		return false, err
 	}
-	if _, granted := p.grants[grantID]; granted {
-		return true, nil
+	_, granted := p.grants[grantID]
+	if !granted {
+		p.grants[grantID] = items
+		for _, item := range items {
+			p.minted += item.Quantity
+		}
 	}
-	p.grants[grantID] = items
-	for _, item := range items {
-		p.minted += item.Quantity
-	}
-	if p.bagLosesAnswer {
-		p.bagLosesAnswer = false
+	if p.bagLosesAnswers > 0 {
+		p.bagLosesAnswers--
 		return false, errUnknownOutcome
 	}
-	return false, nil
+	return granted, nil
 }
 
 func (p *fakePayers) Credit(ctx context.Context, amount int64, key string) (bool, error) {
@@ -101,6 +119,18 @@ func (p *fakePayers) Credit(ctx context.Context, amount int64, key string) (bool
 	p.creditCalls = append(p.creditCalls, key)
 	md, _ := metadata.FromOutgoingContext(ctx)
 	p.creditAuths = append(p.creditAuths, strings.Join(md.Get("authorization"), ","))
+	if spy := p.onCredit; spy != nil {
+		p.mu.Unlock()
+		spy()
+		p.mu.Lock()
+	}
+	if p.creditHangs > 0 {
+		p.creditHangs--
+		p.mu.Unlock()
+		<-ctx.Done()
+		p.mu.Lock()
+		return false, ctx.Err()
+	}
 	if hold := p.creditHold; hold != nil {
 		p.creditHold = nil
 		p.mu.Unlock()
@@ -113,12 +143,22 @@ func (p *fakePayers) Credit(ctx context.Context, amount int64, key string) (bool
 		}
 	}
 	if p.purseErr != nil {
-		return false, p.purseErr
+		err := p.purseErr
+		if p.purseFailures > 0 {
+			if p.purseFailures--; p.purseFailures == 0 {
+				p.purseErr = nil
+			}
+		}
+		return false, err
 	}
 	if _, credited := p.credits[key]; credited {
 		return false, nil
 	}
 	p.credits[key] = amount
+	if p.creditLosesAnswer {
+		p.creditLosesAnswer = false
+		return false, errUnknownOutcome
+	}
 	return true, nil
 }
 
@@ -140,7 +180,13 @@ func (p *fakePayers) GrantKeyedExperience(ctx context.Context, _, _ uuid.UUID, k
 		}
 	}
 	if p.progressionErr != nil {
-		return types.ExperienceGrant{}, p.progressionErr
+		err := p.progressionErr
+		if p.progressionFailures > 0 {
+			if p.progressionFailures--; p.progressionFailures == 0 {
+				p.progressionErr = nil
+			}
+		}
+		return types.ExperienceGrant{}, err
 	}
 	if _, granted := p.experience[key]; granted {
 		return types.ExperienceGrant{Level: 3, Experience: p.total}, nil
@@ -393,12 +439,13 @@ func TestTurnIn_ExperienceAlreadyGranted_GameToldNothingAdded(t *testing.T) {
 	assert.Equal(t, int64(300), rig.game.landed[0].after.Experience)
 }
 
-// An item grant whose answer is lost answers try_again and leaves the quest
-// ready; the repeated turn-in's grant, under the same key, is answered as
-// already granted, and no second item is minted (R44, Edge States).
+// An item grant whose answer is lost on all three tries answers try_again
+// and leaves the quest ready; the repeated turn-in's grant, under the same
+// key, is answered as already granted, and no second item is minted (R44,
+// Edge States, ADR-0125).
 func TestTurnIn_ItemGrantUnknown_TryAgainThenNoSecondItem(t *testing.T) {
 	rig := newTurnInRig(t, "bones")
-	rig.payers.bagLosesAnswer = true
+	rig.payers.bagLosesAnswers = 3
 
 	err := rig.turnIn("bones")
 
@@ -413,8 +460,10 @@ func TestTurnIn_ItemGrantUnknown_TryAgainThenNoSecondItem(t *testing.T) {
 
 	assert.Equal(t, 2, rig.payers.items(), "no second item")
 	grants, _, _ := rig.payers.calls()
-	require.Len(t, grants, 2)
-	assert.Equal(t, grants[0], grants[1], "the same key on both attempts")
+	require.Len(t, grants, 4, "three tries, then one at the second turn-in")
+	for _, grant := range grants {
+		assert.Equal(t, grants[0], grant, "the same key on every attempt")
+	}
 	assert.Equal(t, StateDone, rig.storedState("bones"))
 	_, rewarded := rig.awaitRewarded(t)
 	assert.Len(t, rewarded["given"].(map[string]interface{})["items"], 1, "the items are told as given")
@@ -456,12 +505,13 @@ func TestTurnIn_PayoutNotStored_TryAgainThenGoesOn(t *testing.T) {
 	assert.Equal(t, StateDone, rig.storedState("bones"))
 }
 
-// A gold credit of unknown outcome is never tried again as a credit and never
-// left for a later seat: the gold is mailed at once, in a letter whose gold
-// carries the credit's own key, so a credit that did land is replayed by the
-// claim, not paid twice (R44, ADR-0124). The experience landed, so the quest
-// is done and the member told what was given and what was mailed.
-func TestTurnIn_GoldUnknown_MailedUnderTheSameKeyAndDone(t *testing.T) {
+// A gold credit of unknown outcome is tried three times, the same call under
+// the same key, and is never left for a later seat: after the third the gold
+// is mailed, in a letter whose gold carries the credit's own key, so a credit
+// that did land is replayed by the claim, not paid twice (R44, R45,
+// ADR-0124, ADR-0125). The experience landed, so the quest is done and the
+// member told what was given and what was mailed.
+func TestTurnIn_GoldUnknownThrice_MailedUnderTheSameKeyAndDone(t *testing.T) {
 	rig := newTurnInRig(t, "bones")
 	rig.payers.purseErr = errUnknownOutcome
 
@@ -472,7 +522,8 @@ func TestTurnIn_GoldUnknown_MailedUnderTheSameKeyAndDone(t *testing.T) {
 	letters := rig.store.mailedLetters(t)
 	require.Len(t, letters, 1)
 	_, credits, _ := rig.payers.calls()
-	require.Len(t, credits, 1, "one credit, never repeated")
+	require.Len(t, credits, 3, "three tries, then the mailbox")
+	assert.Equal(t, []string{credits[0], credits[0], credits[0]}, credits, "the same key on every try")
 	assert.Equal(t, credits[0], letters[0].GetEnclosures()[0].GetCreditKey(), "the letter's gold carries the credit's key")
 	assert.Equal(t, int64(150), letters[0].GetEnclosures()[0].GetGold())
 
@@ -486,11 +537,12 @@ func TestTurnIn_GoldUnknown_MailedUnderTheSameKeyAndDone(t *testing.T) {
 	rig.seat(t)
 	assert.Len(t, rig.store.mailedLetters(t), 1)
 	_, credits, _ = rig.payers.calls()
-	assert.Len(t, credits, 1)
+	assert.Len(t, credits, 3, "never credited again")
 }
 
-// With the experience unknown too, the gold is mailed and the experience
-// stays owed, the quest paying out, for the next seat (R45).
+// With the experience unknown too, after three tries each the gold is mailed
+// and the experience stays owed, the quest paying out, for the next seat,
+// which grants it once more under the same key (R45, ADR-0125).
 func TestTurnIn_GoldAndExperienceUnknown_GoldMailedExperienceOwed(t *testing.T) {
 	rig := newTurnInRig(t, "bones")
 	rig.payers.purseErr = errUnknownOutcome
@@ -512,21 +564,26 @@ func TestTurnIn_GoldAndExperienceUnknown_GoldMailedExperienceOwed(t *testing.T) 
 	assert.Equal(t, StateDone, rig.storedState("bones"))
 	assert.Len(t, rig.store.mailedLetters(t), 1, "the gold is mailed once")
 	_, credits, experience := rig.payers.calls()
-	assert.Len(t, credits, 1)
-	require.Len(t, experience, 2)
-	assert.Equal(t, experience[0], experience[1], "the same call, the same key")
+	assert.Len(t, credits, 3)
+	require.Len(t, experience, 4, "three at the turn-in, one at the seat")
+	for _, key := range experience {
+		assert.Equal(t, experience[0], key, "the same call, the same key")
+	}
 }
 
-// A gold credit refused outright (the token rejected) is mailed as well: the
-// member is told where the gold is either way.
-func TestTurnIn_GoldRefused_Mailed(t *testing.T) {
+// A gold credit refused outright (the token rejected) is not tried again, as
+// a second try would be refused the same; it is mailed at once: the member is
+// told where the gold is either way (ADR-0125).
+func TestTurnIn_GoldRefused_MailedWithoutAnotherTry(t *testing.T) {
 	rig := newTurnInRig(t, "talk")
-	rig.payers.purseErr = errors.New("rpc error: code = Unauthenticated desc = token expired")
+	rig.payers.purseErr = fmt.Errorf("credit 50 gold: %w: %w", types.ErrWalletRefused, status.Error(codes.Unauthenticated, "token expired"))
 
 	require.NoError(t, rig.turnIn("talk"))
 
 	assert.Len(t, rig.store.mailedLetters(t), 1)
 	assert.Equal(t, StateDone, rig.storedState("talk"))
+	_, credits, _ := rig.payers.calls()
+	assert.Len(t, credits, 1, "a refusal is not tried again")
 }
 
 // Gold whose letter cannot be written stays owed, the quest paying out; the
@@ -548,7 +605,7 @@ func TestTurnIn_GoldUnknownMailNotWritten_MailedAtTheNextSeat(t *testing.T) {
 	assert.Len(t, rig.store.mailedLetters(t), 1)
 	assert.Equal(t, StateDone, rig.storedState("talk"))
 	_, credits, _ := rig.payers.calls()
-	assert.Len(t, credits, 1, "never credited again")
+	assert.Len(t, credits, 3, "the turn-in's three tries, never credited again")
 }
 
 // The character gone at character-service gives the experience up for good:

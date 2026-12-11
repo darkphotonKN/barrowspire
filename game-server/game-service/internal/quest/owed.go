@@ -10,16 +10,17 @@ import (
 
 /*
 	Owed rewards finished at a seat (FS-VHYYH §F R45, R47; ADR-0123 Decision
-	5, amended for gold by ADR-0124).
+	5, amended for gold by ADR-0124; ADR-0125).
 
 	A turn-in that stopped short of done leaves its quest paying out with some
-	rewards owed: a call of unknown outcome, a service down, the token
-	rejected, the pod gone mid-payout, or a paying out stored whose answer was
-	lost. The one retry is at the character's next seat, in any world, with
-	that connection's credential, as the seat's last step: after the load and
-	after the seat's quest list, so the seat is never delayed or refused by it.
-	There is no worker and no other retry: a member who never comes back stays
-	owed.
+	rewards owed: a call still of unknown outcome after the turn-in's three
+	tries (ADR-0125), a service down, the token rejected, the pod gone
+	mid-payout, or a paying out stored whose answer was lost. The retry after
+	those tries is at the character's next seat, in any world, with that
+	connection's credential, one try per seat (payOnce: the turn-in already
+	made its tries), as the seat's last step: after the load and after the
+	seat's quest list, so the seat is never delayed or refused by it. There is
+	no worker and no other retry: a member who never comes back stays owed.
 
 	Experience is granted again there. Gold is never credited again: it is
 	mailed (payOwed's mailAtOnce), in a letter whose gold carries its credit
@@ -98,7 +99,7 @@ func (m *Module) finishOwed(member context.Context, memberID uuid.UUID, gen uint
 			// stopped by a later seat, or out of time: the rest stays owed
 			break
 		}
-		paid := m.payOwed(ctx, memberID, t, quest.Completion, quest.Rewards, mailAtOnce)
+		paid := m.payOwed(ctx, memberID, t, quest.Completion, quest.Rewards, mailAtOnce, payOnce)
 		if paid.state == StateDone || paid.given.any() || paid.mailed.Gold > 0 {
 			steps = append(steps, rewardedStep{questID: quest.Completion.QuestID, state: paid.state, given: paid.given, mailed: paid.mailed})
 		}

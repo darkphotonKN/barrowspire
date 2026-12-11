@@ -219,7 +219,9 @@ func TestSeated_MailNotWritten_MailedAtTheFollowingSeat(t *testing.T) {
 	assert.Equal(t, StateDone, rig.storedState("talk"))
 }
 
-// Nothing landed and nothing changed: no second list, nothing told.
+// Nothing landed and nothing changed: no second list, nothing told. A seat
+// grants owed experience once, not three times: the turn-in already made its
+// tries (ADR-0125).
 func TestSeated_NothingLands_NothingMoreSent(t *testing.T) {
 	rig := newOwedRig(t)
 	rig.payingOut("bones", experienceOwed)
@@ -229,6 +231,8 @@ func TestSeated_NothingLands_NothingMoreSent(t *testing.T) {
 
 	assert.True(t, rig.messenger.quiet())
 	assert.Equal(t, StatePayingOut, rig.storedState("bones"))
+	_, _, experience := rig.payers.calls()
+	assert.Len(t, experience, 1, "one try at a seat")
 }
 
 // The reward calls at a seat are made with the seat's credential: the

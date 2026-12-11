@@ -78,12 +78,18 @@ type Messenger interface {
 	SendToMember(memberID uuid.UUID, action string, payload map[string]interface{}) error
 }
 
+// commandTimeout is the caller's bound on one quest command
+// (gameserver's questCommandTimeout): a turn-in's save, its items' tries and
+// the start of its payout all run within it.
+const commandTimeout = 5 * time.Second
+
 // loadTimeout bounds a seat's load, the wait for the member's guard included.
-// A turn-in holds the guard for up to the command's own timeout (5 s, set by
-// the caller), then payoutTimeout, then mailTimeout, so the load outlasts all
-// three: a seat while a slow turn-in pays out still loads its tracker rather
-// than seating none.
-const loadTimeout = 5*time.Second + payoutTimeout + mailTimeout + 2*time.Second
+// A turn-in holds the guard for up to commandTimeout (the items' three tries,
+// rewardCallsBound, among it), then payoutTimeout (the gold's and the
+// experience's three tries each, and their records), then mailTimeout: 17 s
+// at most. The load outlasts all three, by 2 s: a seat while a slow turn-in
+// pays out still loads its tracker rather than seating none.
+const loadTimeout = commandTimeout + payoutTimeout + mailTimeout + 2*time.Second
 
 // Module is the quest module: definitions, trackers and commands.
 type Module struct {
@@ -101,13 +107,15 @@ type Module struct {
 	saving saver
 	// saveEvery is the saver's period, SaveInterval
 	saveEvery time.Duration
+	// payRetry is how a turn-in tries each reward call, defaultPayRetry
+	payRetry payRetry
 }
 
 // NewModule is the quest module over the catalogue, keeping state in store
 // and paying turn-ins through payers. Bind gives it the game before the game
 // serves anyone; Run saves what it counts.
 func NewModule(catalogue *Catalogue, store Store, payers Payers) *Module {
-	return &Module{catalogue: catalogue, store: store, payers: payers, saving: newSaver(), saveEvery: SaveInterval}
+	return &Module{catalogue: catalogue, store: store, payers: payers, saving: newSaver(), saveEvery: SaveInterval, payRetry: defaultPayRetry()}
 }
 
 // Bind gives the module the game it asks and sends through. Called once at

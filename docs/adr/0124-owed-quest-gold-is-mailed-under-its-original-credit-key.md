@@ -8,6 +8,8 @@ claim uses). Experience and items are untouched.
 Specified by: [FS-VHYYH](../specs/VHYYH-quests.md) §F R45, R47.
 Amends: [ADR-0123](0123-a-quests-rewards-are-paid-items-first-then-under-one-derived-key-and-finished-at-the-players-next-connection.md)
 — Decision 5, for gold only.
+Amended by: [ADR-0125](0125-a-turn-in-tries-each-keyed-reward-call-three-times-before-it-falls-back.md)
+— Decision 1: a turn-in tries each keyed reward call up to three times before the gold is mailed.
 Builds on: [ADR-0044](0044-the-mailbox-lives-in-notification-and-a-claim-is-idempotent-by-caller-keys.md)
 (the mailbox and its keyed claim), [ADR-0009](0009-idempotency-belongs-to-the-caller.md) (the caller
 mints the key), [ADR-0069](0069-the-outbox-relay-locks-its-batch-with-skip-locked-and-may-publish-inside-the-transaction.md) (the
