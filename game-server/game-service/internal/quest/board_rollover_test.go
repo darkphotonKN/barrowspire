@@ -65,6 +65,16 @@ func (r *rolloverRig) cross(timer armedTimer) {
 	timer.fire <- r.clock.now()
 }
 
+// crossRollover fires each timer Run arms, the clock moved on by its wait,
+// until the clock reads the next board period.
+func (r *rolloverRig) crossRollover(t *testing.T) {
+	t.Helper()
+	next := r.module.periods.number(r.clock.now()) + 1
+	for r.module.periods.number(r.clock.now()) < next {
+		r.cross(r.timers.await(t))
+	}
+}
+
 // seatUnloaded seats a second member, as a character at level 1, whose load
 // fails: a seat with no tracker (FS-VHYYH R37).
 func (r *rolloverRig) seatUnloaded(t *testing.T) uuid.UUID {
@@ -107,9 +117,7 @@ func TestRun_Rollover_EachSeatWithATrackerSentItsNewList(t *testing.T) {
 	rig.seatUnloaded(t)
 	rig.run(t)
 
-	first := rig.timers.await(t)
-	assert.Equal(t, 12*time.Hour, first.wait, "noon to midnight in UTC+8")
-	rig.cross(first)
+	rig.crossRollover(t)
 
 	list := rig.awaitList(t)
 	assert.ElementsMatch(t, rig.availableIn(rig.period+1), list.Available)
@@ -122,12 +130,10 @@ func TestRun_TwoRollovers_TwoLists(t *testing.T) {
 	rig := newRolloverRig(t)
 	rig.seat(t)
 	rig.run(t)
-	rig.cross(rig.timers.await(t))
+	rig.crossRollover(t)
 	assert.ElementsMatch(t, rig.availableIn(rig.period+1), rig.awaitList(t).Available)
 
-	second := rig.timers.await(t)
-	assert.Equal(t, 24*time.Hour, second.wait, "a whole period to the next")
-	rig.cross(second)
+	rig.crossRollover(t)
 
 	assert.ElementsMatch(t, rig.availableIn(rig.period+2), rig.awaitList(t).Available)
 	assert.True(t, rig.messenger.quiet())
@@ -142,7 +148,7 @@ func TestRun_TimerBeforeTheRollover_NothingSentAndRearmedForTheRest(t *testing.T
 	rig.run(t)
 	first := rig.timers.await(t)
 
-	rig.clock.advance(first.wait - time.Second)
+	rig.clock.advance(12*time.Hour - time.Second)
 	first.fire <- rig.clock.now()
 
 	rest := rig.timers.await(t)
@@ -150,6 +156,39 @@ func TestRun_TimerBeforeTheRollover_NothingSentAndRearmedForTheRest(t *testing.T
 	assert.True(t, rig.messenger.quiet(), "no list before the rollover")
 	rig.cross(rest)
 	assert.ElementsMatch(t, rig.availableIn(rig.period+1), rig.awaitList(t).Available)
+}
+
+// The wait to the rollover, noon to midnight, is armed an hour at a time: a
+// timer on the monotonic clock is late by a forward step of the wall clock
+// or a host's suspend, by at most one step. A step's fire before the
+// rollover sends nothing and arms the next (R15: judged by the pod's clock).
+func TestRun_WaitLongerThanAnHour_ArmedAnHourAtATimeSendingNothingBefore(t *testing.T) {
+	rig := newRolloverRig(t)
+	rig.seat(t)
+	rig.run(t)
+
+	first := rig.timers.await(t)
+	assert.Equal(t, time.Hour, first.wait, "noon to midnight in UTC+8, capped at an hour")
+	rig.cross(first)
+
+	second := rig.timers.await(t)
+	assert.Equal(t, time.Hour, second.wait, "eleven hours left, capped at an hour")
+	assert.True(t, rig.messenger.quiet(), "no list before the rollover")
+}
+
+// The wall clock steps past the rollover while a step is armed: the step's
+// fire sends the new period's list, not a day late (R15).
+func TestRun_WallClockStepsPastTheRollover_ListSentAtTheNextStep(t *testing.T) {
+	rig := newRolloverRig(t)
+	rig.seat(t)
+	rig.run(t)
+	first := rig.timers.await(t)
+
+	rig.clock.advance(13 * time.Hour)
+	first.fire <- rig.clock.now()
+
+	assert.ElementsMatch(t, rig.availableIn(rig.period+1), rig.awaitList(t).Available)
+	assert.Equal(t, time.Hour, rig.timers.await(t).wait, "the next rollover, a step away")
 }
 
 // Run stops on its context's end with a rollover armed, and saves on its
