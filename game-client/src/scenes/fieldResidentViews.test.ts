@@ -4,6 +4,7 @@ import type { NPCState } from "@/types/gameState";
 import type { ShownDialogue } from "@/ui/uiBridge";
 import type { QuestMarkKind } from "@/render/markers";
 import { createQuestStore } from "@/stores/questStore";
+import { reachInField } from "./fieldReach";
 import { FieldResidentViews, RESIDENT_REACH, type ResidentStage } from "./fieldResidentViews";
 import { questsPort } from "./questPort";
 
@@ -25,14 +26,15 @@ function residents() {
     npc: NPCState;
     facing: Facing8;
     alpha?: number;
+    scale?: number;
     turned: Point[];
     destroyed: boolean;
     shown: boolean;
     marks: (QuestMarkKind | null)[];
   }[] = [];
   const stage: ResidentStage = {
-    place: (npc, facing, alpha) => {
-      const figure = { npc, facing, alpha, turned: [] as Point[], destroyed: false, shown: true, marks: [] as (QuestMarkKind | null)[] };
+    place: (npc, facing, { alpha, scale }) => {
+      const figure = { npc, facing, alpha, scale, turned: [] as Point[], destroyed: false, shown: true, marks: [] as (QuestMarkKind | null)[] };
       placed.push(figure);
       return {
         parts: [{ x: npc.position.x, y: npc.position.y, visible: true, parentContainer: null }],
@@ -89,6 +91,38 @@ describe("FieldResidentViews (FS-6J5F3 §B)", () => {
     views.sync([mosswick()]);
     expect(views.nearest({ x: 500 + RESIDENT_REACH, y: 500 })?.name).toBe("Old Mosswick");
     expect(views.nearest({ x: 500 + RESIDENT_REACH + 1, y: 500 })).toBeUndefined();
+  });
+
+  // FS-R1SG7 §D R19: the town's plaza is close-packed; of two residents in reach, E answers the nearer
+  it("should open the nearer one's telling on E with two residents in reach", () => {
+    const { views, shown } = residents();
+    const tamsa = { ...mosswick(1740, 1200), entity_id: "npc-tamsa", npc_id: "tamsa", name: "Tamsa" };
+    const kemmat = { ...mosswick(1700, 1260), entity_id: "npc-kemmat", npc_id: "kemmat", name: "Kemmat" };
+    views.sync([tamsa, kemmat]);
+    const me = { x: 1720, y: 1240 };
+    expect(Math.hypot(me.x - tamsa.position.x, me.y - tamsa.position.y)).toBeLessThanOrEqual(RESIDENT_REACH);
+
+    expect(reachInField(me, { residents: views })).toBe(true);
+    expect(shown[0]?.speaker?.name).toBe("Kemmat");
+
+    views.pick("farewell");
+    reachInField({ x: 1735, y: 1215 }, { residents: views });
+    expect(shown.at(-1)?.speaker?.name).toBe("Tamsa");
+  });
+
+  // FS-R1SG7 §G R31, FS-94CK3 §I R48: each resident drawn at its table's scale and alpha, none as baked
+  it("should draw Nim small, the Gatewarden faint, and anyone else as baked", () => {
+    const { views, placed } = residents();
+    views.sync([
+      { ...mosswick(500, 500), entity_id: "npc-nim", npc_id: "nim", name: "Nim" },
+      { ...mosswick(600, 500), entity_id: "npc-warden", npc_id: "gatewarden", name: "Gatewarden" },
+      mosswick(700, 500),
+    ]);
+    expect(placed.map(({ scale, alpha }) => ({ scale, alpha }))).toEqual([
+      { scale: 0.72, alpha: undefined },
+      { scale: undefined, alpha: 0.7 },
+      { scale: undefined, alpha: undefined },
+    ]);
   });
 
   it("should open the telling at its first passage every time, and close it on farewell", () => {

@@ -29,7 +29,7 @@ import { facingFrom, nearestScreenFacing, standAt, worldToScreen, type Facing8, 
 import { facingVector } from "@/render/iso/facing";
 import type { Occupant, Stamp } from "@/render/world";
 import type { NPCState } from "@/types/gameState";
-import { fieldResident } from "./fieldResidents";
+import { fieldResident, type ResidentLook } from "./fieldResidents";
 import { buildFolkFigure } from "./folkFigure";
 import type { QuestsPort } from "./questPort";
 import { QuestTalk } from "./questTalk";
@@ -53,9 +53,12 @@ export interface ResidentFigure {
   destroy(): void;
 }
 
-/** Where residents are drawn: one figure from its NPC, first facing `facing`, at `alpha` (none, as baked). */
+/**
+ * Where residents are drawn: one figure from its NPC, first facing `facing`, at its look's alpha and
+ * scale (each none, as baked).
+ */
 export interface ResidentStage {
-  place(npc: NPCState, facing: Facing8, alpha?: number): ResidentFigure;
+  place(npc: NPCState, facing: Facing8, look: ResidentLook): ResidentFigure;
 }
 
 /** What the player's body says this state, for the card's closes (R18). */
@@ -104,8 +107,8 @@ export class FieldResidentViews {
 
   /**
    * One state's NPCs are the whole truth (R38): each drawn once, facing its table's way at its table's
-   * alpha (FS-94CK3 §I R48), and kept while
-   * it is sent; one no longer sent is dropped, and a card open on it closes.
+   * alpha (FS-94CK3 §I R48) and scale (FS-R1SG7 §G R31), and kept while it is sent; one no longer
+   * sent is dropped, and a card open on it closes.
    */
   sync(npcs: readonly NPCState[]): void {
     const present = new Set(npcs.map((npc) => npc.entity_id));
@@ -121,8 +124,8 @@ export class FieldResidentViews {
         before.npc = npc;
         continue;
       }
-      const { facing, alpha } = fieldResident(npc.name);
-      const figure = this.stage.place(npc, facing, alpha);
+      const { facing, alpha, scale } = fieldResident(npc.name);
+      const figure = this.stage.place(npc, facing, { alpha, scale });
       this.drawn.set(npc.entity_id, { npc, figure, facing });
       figure.mark(questMarkKind(this.quests.view(), npc.npc_id));
     }
@@ -220,8 +223,9 @@ const NAME_GAP = 4;
  * The field scene's residents (R14): each the town's folk figure, built by the town's own builder
  * (`folkFigure.ts`): from its appearance through `folkLook` (a bespoke sheet, else the default
  * villager), playing its idle clip, or the town's placeholder villager with no sheet, a shade's body at
- * its alpha (FS-94CK3 §I R48); under the ambient name plate, never faded (`palette.markerHub`, no sigil,
- * FS-B0H2D R21), outlined as every field marker is so it reads on daylit ground. Over the plate, this
+ * its alpha (FS-94CK3 §I R48), a child's at its scale, its name plate standing over the smaller head
+ * (FS-R1SG7 §G R31; the dialogue bust is cut from the body as any resident's); under the ambient name
+ * plate, never faded (`palette.markerHub`, no sigil, FS-B0H2D R21), outlined as every field marker is so it reads on daylit ground. Over the plate, this
  * player's quest mark for a resident with an NPC id (FS-VHYYH R54), its outline the field's too.
  */
 export function fieldResidentsOnScene(
@@ -232,11 +236,12 @@ export function fieldResidentsOnScene(
 ): FieldResidentViews {
   return new FieldResidentViews(
     {
-      place: (npc, facing, alpha) => {
+      place: (npc, facing, { alpha, scale = 1 }) => {
         // the town's own folk builder, so a resident never drifts from the town's folk
         const { anim, villager, body, name } = buildFolkFigure(scene, art, npc, facing, FIELD_MARKER_OUTLINE);
         const sprite = scene.add.container(0, 0, [body]);
         if (alpha !== undefined) sprite.setAlpha(alpha);
+        if (scale !== 1) sprite.setScale(scale);
         const questMark = npc.npc_id ? scene.add.graphics().setDepth(MARKER_DEPTH.name).setVisible(false) : undefined;
         let marked: QuestMarkKind | null = null;
         let turned = facing;
@@ -266,7 +271,7 @@ export function fieldResidentsOnScene(
               turned = next;
             }
             const foot = worldToScreen(at.x, at.y);
-            name.setPosition(foot.x, foot.y - body.displayHeight - NAME_GAP);
+            name.setPosition(foot.x, foot.y - body.displayHeight * scale - NAME_GAP);
             questMark?.setPosition(name.x, name.y - name.height / 2 - QUEST_MARK_GAP);
           },
           destroy: () => {

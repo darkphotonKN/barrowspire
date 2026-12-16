@@ -2,8 +2,9 @@
  * What the fields' residents say and which way they face (FS-6J5F3 §B R14, R17): one entry per field
  * resident, keyed by the exact name the server gives them (a field layout's `Residents`), as the town
  * folk's are (`townLines.ts`): an optional role under the name, one to six passages told the Elder's
- * way (`telling.ts`), the way they stand facing while nobody talks to them, and, for a shade, how
- * opaque they are drawn (FS-94CK3 §I R48; unset, as baked). This is the one place
+ * way (`telling.ts`), the way they stand facing while nobody talks to them, for a shade how opaque
+ * they are drawn (FS-94CK3 §I R48), and for a child how small (FS-R1SG7 §G R31; both unset, as
+ * baked). This is the one place
  * their words live; each zone FS adds its resident's entry here (`Content: FS-6J5F3`).
  *
  * Pure: no Phaser, no state.
@@ -18,6 +19,8 @@ export interface FieldResidentLines extends TownLines {
   facing?: Facing8;
   /** How opaque the figure is drawn, 0 to 1; none, as baked. Only a shade sets it (FS-94CK3 §I R48). */
   alpha?: number;
+  /** How large the figure is drawn, its name plate standing over it; none, as baked. Only a child sets it (FS-R1SG7 §G R31). */
+  scale?: number;
 }
 
 export const FIELD_RESIDENTS: Readonly<Record<string, FieldResidentLines>> = {
@@ -35,7 +38,7 @@ export const FIELD_RESIDENTS: Readonly<Record<string, FieldResidentLines>> = {
     ],
   },
   // the Sands' lantern-bearer on the oasis' south bank, facing away from the pool (FS-RSRDG §G R45);
-  // her passages the Sands' own (§H.3)
+  // her passages the Sands' own (§H.3), her sixth closing on the town's one hint (FS-R1SG7 §F R23)
   Ishra: {
     role: "The lantern-bearer",
     facing: "s",
@@ -45,7 +48,8 @@ export const FIELD_RESIDENTS: Readonly<Record<string, FieldResidentLines>> = {
       "Three tombs. The Queen's lies west and shallow. The Scribe's lies east and goes down. The Nine lie south, deepest of all.",
       "The sarcophagi are not empty. They are patient. Walk soft past the closed ones.",
       "The kings call their dead when they bleed. Kill the king quick, or kill the court first.",
-      "North is the Road and the cold country. South is only sand, and sand forgets everything.",
+      // the only pointer to Ain Veshan, two closing sentences rather than a seventh passage (FS-R1SG7 §F R23)
+      "North is the Road and the cold country. South is only sand, and sand forgets everything. Some say there is water where the dunes stand tallest. Some say a great many things.",
     ],
   },
   // the Fen's bog-witch, Hollowmere's midwife, by her hut's hearth, facing its east door (FS-T1V3G
@@ -92,6 +96,67 @@ export const FIELD_RESIDENTS: Readonly<Record<string, FieldResidentLines>> = {
       "Go up, if you mean to. Tell him the gate is kept. He likes to hear it.\nTell him his gatewarden sent you. He will know me. The gate is kept.",
     ],
   },
+  // Ain Veshan's five (FS-R1SG7 §F R22): the tone strictly subtle, the wrongness only in details, faith in
+  // Veshani the town's answer. Tamsa by the fountain's east rim and Kemmat beside his dry shaft, both facing
+  // west to them; Master Ferrand in his hut facing west to its door, Old Yessa in hers facing east to its
+  // door; Nim by the dovecote facing north to it, drawn small (§G R31)
+  Tamsa: {
+    role: "Keeper of the Spring",
+    facing: "w",
+    passages: [
+      "Drink, traveller. No one is turned from the spring. Veshani would not have it.",
+      "It has never once run low. Not in my time, nor my mother's, nor hers. She asks only to be loved, and we love her.",
+      "Kemmat dug for the water's root. I let him. Faith that is never tested is only habit.",
+      "You came in by the cleft? Few find it. The ones who do were meant to, I think.",
+      "We do not leave. Why would anyone leave? Everything the heart needs runs here.",
+      "Sit by the water a while. You may find the Sands harder to remember than you would think.",
+    ],
+  },
+  Kemmat: {
+    role: "Well-digger",
+    facing: "w",
+    passages: [
+      "Mind the shaft. It is deeper than it looks, and there is nothing at the bottom worth falling for.",
+      "Water comes from somewhere. Rock, a seam, a buried river. I have dug in four kingdoms. It always comes from somewhere.",
+      "So I dug a stride from the spring. Forty feet. Sand, then dry sand, then drier sand under that.",
+      "The Keeper says it flows for love of Veshani. I said I would find where love keeps its pipes. She laughed at me. Kindly.",
+      "I have stopped digging. Some nights I sit here and listen for it under the stone. I never hear it.",
+    ],
+  },
+  "Master Ferrand": {
+    role: "Map-maker",
+    facing: "w",
+    passages: [
+      "Mind the papers. That is a season's walking, every sheet.",
+      "I charted the Sands from the Road to the far tombs. Every dune that holds its shape, every stone that will not move.",
+      "Three times I have paced this place out and sighted it on the tombs. Three times I came back with nothing drawn.",
+      "The sums come out the same each time. I must be making the same mistake. I will walk it again tomorrow.",
+      "A season here, I would say. My boots say longer.",
+      "They are kind people. They tell me the way out is the way I came. I am sure it is.",
+    ],
+  },
+  "Old Yessa": {
+    role: "Eldest of Ain Veshan",
+    facing: "e",
+    passages: [
+      "Come in out of the sun, child. Everyone is a child to me. Everyone always has been.",
+      "I keep the ledger. Every birth in Ain Veshan is in it, back to the first page.",
+      "Where did we come from? From the spring, child, like the water. Ask anyone's grandmother. Ask hers.",
+      "The spring was here before the town, and the town before the Sands had a name. So it has always been told.",
+      "You will want to go back out, I expect. They mostly do, at first.",
+    ],
+  },
+  Nim: {
+    role: "Child of the spring",
+    facing: "n",
+    scale: 0.72,
+    passages: [
+      "Are you from outside? Is it all sand out there? Tamsa says it is all sand.",
+      "Why do birds never come? Master Ferrand says birds go where the water is. We have the most water in the world.",
+      "I put seed out every morning. Nobody eats it. Grandmother Yessa says birds are shy.",
+      "If you see a bird out there, will you tell it about us?",
+    ],
+  },
 };
 
 /** What a resident with no entry says: one passage, and *Farewell* (R17). */
@@ -100,12 +165,16 @@ export const SILENT_RESIDENT: TownLines = { passages: ["They nod, and say nothin
 /** The way a resident faces with no facing of their own: toward the viewer, as the town's folk start. */
 export const DEFAULT_RESIDENT_FACING: Facing8 = "se";
 
-/** A field resident's telling, facing and alpha (none, as baked), by the exact name the server gives them. */
-export function fieldResident(name: string): { lines: TownLines; facing: Facing8; alpha?: number } {
+/** How a resident's figure is drawn beyond its sheet: its alpha and its scale, each none as baked. */
+export type ResidentLook = Pick<FieldResidentLines, "alpha" | "scale">;
+
+/** A field resident's telling, facing, alpha and scale (none, as baked), by the exact name the server gives them. */
+export function fieldResident(name: string): { lines: TownLines; facing: Facing8 } & ResidentLook {
   const entry = Object.hasOwn(FIELD_RESIDENTS, name) ? FIELD_RESIDENTS[name] : undefined;
   return {
     lines: entry ?? SILENT_RESIDENT,
     facing: entry?.facing ?? DEFAULT_RESIDENT_FACING,
     alpha: entry?.alpha,
+    scale: entry?.scale,
   };
 }

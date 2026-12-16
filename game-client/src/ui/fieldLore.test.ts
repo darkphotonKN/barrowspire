@@ -75,6 +75,16 @@ const TOMB_LORE_KEYS = [
   "tomb_nine_dais",
 ];
 
+/** Ain Veshan's six keys (FS-R1SG7 §E R20, §F R21), as `ain_veshan_map.go` `veshanTown` lays them. */
+const VESHAN_LORE_KEYS = [
+  "veshan_fountain_inscription",
+  "veshan_shrine",
+  "veshan_dry_shaft",
+  "veshan_births_ledger",
+  "veshan_chart",
+  "veshan_dovecote",
+];
+
 /**
  * Every key the server's field layouts lay, mirrored by hand (R31): a key added to a layout and not
  * here fails this test, as the town's mirror does. game-service `meadows_map.go` `meadowsLoreObjects`,
@@ -82,7 +92,8 @@ const TOMB_LORE_KEYS = [
  * `fen_map.go` `fenLoreObjects`, `wayfarers_road_map.go` `wayfarersRoadLoreObjects` (FS-W7RM2 §E R21),
  * `tombs_map.go` `tombVeiledQueenStamps`, `tombScribePriest1Stamps`, `tombScribePriest2Stamps`,
  * `tombNineKings1Stamps`, `tombNineKings2Stamps` (FS-RSRDG §H.2),
- * `varnhold_floors.go` the floor plans' cells, `barrens_map.go` `barrensLoreSites` (FS-94CK3 §I R46).
+ * `varnhold_floors.go` the floor plans' cells, `barrens_map.go` `barrensLoreSites` (FS-94CK3 §I R46),
+ * `ain_veshan_map.go` `veshanTown` (FS-R1SG7 §E R20).
  */
 const SERVER_LORE_KEYS = [
   "meadows_toppled_shrine",
@@ -106,6 +117,7 @@ const SERVER_LORE_KEYS = [
   ...TOMB_LORE_KEYS,
   ...VARNHOLD_LORE_KEYS,
   ...BARRENS_LORE_KEYS,
+  ...VESHAN_LORE_KEYS,
 ];
 
 describe("fieldLoreOf (FS-6J5F3 R5)", () => {
