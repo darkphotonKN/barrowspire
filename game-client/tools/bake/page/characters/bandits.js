@@ -19,7 +19,7 @@
 import * as THREE from "three";
 import { materials } from "../materials.js";
 import { mix } from "../palette.js";
-import { attach, createRig, jointAt as J, mount } from "./rig.js";
+import { added, attach, createRig, jointAt as J, mount } from "./rig.js";
 import { encounterFabrics, fabrics, leather, mat, paint, pf, wool } from "./fabrics.js";
 import { KNIGHT_STYLE, MERCENARY_STYLE, ARCHER_STYLE, REST_ARM, REST_BLADE, REST_ELBOW } from "./classStyles.js";
 import { pose } from "./clips.js";
@@ -86,16 +86,6 @@ export function banditFabrics() {
 }
 
 // --- looks --------------------------------------------------------------------------------------
-
-/** The meshes `build` adds to the rig. */
-function added(rig, build) {
-  const before = new Set();
-  rig.root.traverse((o) => o.isMesh && before.add(o));
-  build();
-  const out = [];
-  rig.root.traverse((o) => o.isMesh && !before.has(o) && out.push(o));
-  return out;
-}
 
 /** Marks meshes as a helm (bandits.test.mjs: "some wear helmets"). */
 const helm = (meshes) => {

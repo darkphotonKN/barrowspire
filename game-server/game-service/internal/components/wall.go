@@ -79,6 +79,19 @@ const (
 	WallDressingSarcophagus WallDressing = "sarcophagus"
 	WallDressingCanopic     WallDressing = "canopic"
 	WallDressingRubble      WallDressing = "rubble"
+
+	// Ain Veshan's kinds (FS-R1SG7 §C R10): the miracle fountain on its
+	// plaza, Veshani's shrine, the well-digger's dry shaft and the empty
+	// dovecote; its channels are WallDressingWater and its date palms
+	// WallDressingPalm.
+	WallDressingFountain WallDressing = "fountain"
+	WallDressingShrine   WallDressing = "shrine"
+	WallDressingShaft    WallDressing = "shaft"
+	WallDressingDovecote WallDressing = "dovecote"
+
+	// WallDressingCliff is a tall sandstone cliff: the two flanks and the
+	// back of the Sands' cleft, the way into Ain Veshan (FS-R1SG7 §B R7).
+	WallDressingCliff WallDressing = "cliff"
 )
 
 type WallComponent struct {

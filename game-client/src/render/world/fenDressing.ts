@@ -14,7 +14,7 @@
 import { WORLD_PX_PER_TILE, type Point, type Rect } from "@/render/iso/projection";
 import golden from "./fenDressing.golden.json";
 import { planWaterFringe, type FieldPiece, type KeepOut } from "./fieldDressing";
-import { tileHash, type GroundPiece } from "./ground";
+import { raggedAlpha, tileHash, tilesOver, type GroundPiece } from "./ground";
 
 const T = WORLD_PX_PER_TILE;
 
@@ -77,20 +77,6 @@ const GROUND_SEED = 0x4645_4e31;
 const BANK_ALPHA = 0.55;
 const BANK_RAG = 0.12;
 
-/** Tile centres covering `r` exactly: as many as it takes along each side at most a tile apart. */
-function tilesOver(r: Rect): { at: Point; bank: boolean }[] {
-  const cols = Math.max(1, Math.ceil(r.width / T));
-  const rows = Math.max(1, Math.ceil(r.height / T));
-  const out: { at: Point; bank: boolean }[] = [];
-  for (let i = 0; i < cols; i++)
-    for (let j = 0; j < rows; j++)
-      out.push({
-        at: { x: r.x + ((i + 0.5) * r.width) / cols, y: r.y + ((j + 0.5) * r.height) / rows },
-        bank: i === 0 || j === 0 || i === cols - 1 || j === rows - 1,
-      });
-  return out;
-}
-
 const hashAt = (at: Point, seed: number) => tileHash(Math.round(at.x), Math.round(at.y), seed);
 
 /**
@@ -102,10 +88,10 @@ export function planFenGround(keepOuts: readonly KeepOut[], look: FenLook): Grou
   const pieces: GroundPiece[] = [];
   for (const k of keepOuts) {
     if (k.dressing !== "water") continue;
-    for (const { at, bank } of tilesOver(k)) {
+    for (const { at, rim } of tilesOver(k)) {
       const h = hashAt(at, GROUND_SEED);
       const piece: GroundPiece = { sheet: look.water.sheet, animation: "variants", index: h >>> 4, at };
-      if (bank) piece.alpha = BANK_ALPHA + ((h & 0xff) / 0xff - 0.5) * 2 * BANK_RAG;
+      if (rim) piece.alpha = raggedAlpha(BANK_ALPHA, BANK_RAG, h);
       pieces.push(piece);
     }
   }

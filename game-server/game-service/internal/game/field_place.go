@@ -39,6 +39,9 @@ const (
 	// FieldTombNineKings2 is its lower level, down the upper's stairs, where
 	// Hakar, First of the Nine, lies.
 	FieldTombNineKings2 FieldID = "tomb_nine_kings_2"
+	// FieldAinVeshan is the oasis town in a hollow off the Sands' far
+	// south-east (FS-R1SG7).
+	FieldAinVeshan FieldID = "ain_veshan"
 	// FieldDevTestRoom is the dev-only room, built only when it is on (FS-BDRTJ).
 	FieldDevTestRoom FieldID = "dev_test_room"
 	// FieldDevCellar1 is the dev cellar's first floor, through the dev test
@@ -65,10 +68,11 @@ type FieldObstacle struct {
 // FieldLayout is what stands on a field's ground: its keep-out areas, the
 // points its monsters spawn at, its camps, patrols, boss points and dormant
 // slots (FS-THHST §A R1), where its chests stand, its lore objects, its
-// field residents (at most one, FS-6J5F3 §B R13), its huts, each a town
-// building walled with the hub's own cut (FS-6J5F3 §C R19), its roads
-// (FS-W7RM2 §C R9), ground paint the server never blocks on nor sends, and
-// its dressing (FS-RSRDG §A R9), likewise never blocking nor sent. A
+// field residents (at most MaxFieldResidents, FS-R1SG7 §D R19), its huts,
+// each a town building walled with the hub's own cut (FS-6J5F3 §C R19), its
+// roads (FS-W7RM2 §C R9) and its ground patches (FS-R1SG7 §C R11), ground
+// paint the server never blocks on nor sends, and its dressing (FS-RSRDG §A
+// R9), likewise never blocking nor sent. A
 // standard spawn point's elites follow its place's StandardElites; an elite
 // spawn point always holds an elite (FS-3QHQZ §Requirements 16–17).
 // The Meadows has no chests; the Fen's stand where its layout places them
@@ -89,8 +93,31 @@ type FieldLayout struct {
 	Residents          []FixedResident
 	Buildings          []townBuilding
 	Roads              []FieldRoad
+	Ground             []FieldGroundPatch
 	Dressing           []FieldDressing
 }
+
+/**
+* FieldGroundPatch is a rect of a field's ground painted with a Look (FS-R1SG7
+* §C R11): a town's paved plaza, a tilled plot. To the server it is ground
+* paint, as a road is: it never blocks, is never an entity and is never sent;
+* the client paints it from the zone's golden.
+**/
+type FieldGroundPatch struct {
+	X, Y, W, H float64
+	Look       FieldGroundLook
+}
+
+// FieldGroundLook names what a ground patch is painted as.
+type FieldGroundLook string
+
+// The ground patch looks (FS-R1SG7 §C R11).
+const (
+	// FieldGroundPaving is paving stones: Ain Veshan's plaza.
+	FieldGroundPaving FieldGroundLook = "paving"
+	// FieldGroundTilled is a tilled, irrigated plot.
+	FieldGroundTilled FieldGroundLook = "tilled"
+)
 
 /**
 * FieldPersonalContainer is a container laid in a field that each character
@@ -326,15 +353,17 @@ type FieldPlace struct {
 // FieldPlaces are the fields this pod builds a channel of at boot: the Meadows,
 // the Fen, the Wayfarers' Road, the Greywold Barrens, the Ashmar Sands,
 // Castle Varnhold's four floors (the Great Hall, the Galleries, the Royal
-// Quarters and the Keep), the Tomb of the Veiled Queen, and the Tomb of the
-// Scribe-Priest's and the Tomb of the Nine Kings' two levels each, all
-// hand-laid. FS-X2F2H §Requirements 4,
-// FS-T1V3G §A R1, FS-W7RM2 §A R3, FS-94CK3 §A R1, FS-RSRDG §A R1, §B R10.
+// Quarters and the Keep), the Tomb of the Veiled Queen, the Tomb of the
+// Scribe-Priest's and the Tomb of the Nine Kings' two levels each, and Ain
+// Veshan, all hand-laid. FS-X2F2H §Requirements 4,
+// FS-T1V3G §A R1, FS-W7RM2 §A R3, FS-94CK3 §A R1, FS-RSRDG §A R1, §B R10,
+// FS-R1SG7 §A R3.
 func FieldPlaces() []FieldPlace {
 	return []FieldPlace{
 		GentleMeadows(), ForlornFen(), WayfarersRoad(), GreywoldBarrens(), AshmarSands(),
 		VarnholdHall(), VarnholdGalleries(), VarnholdQuarters(), VarnholdKeep(),
 		TombVeiledQueen(), TombScribePriest1(), TombScribePriest2(), TombNineKings1(), TombNineKings2(),
+		AinVeshan(),
 	}
 }
 

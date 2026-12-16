@@ -92,7 +92,9 @@ export {
   TOMB_LOOKS,
   WAYFARERS_LOOK,
   doorsInLandmarks,
+  fieldGroundEdge,
   fieldLook,
+  isOutdoorWorld,
   torchRadius,
   type FieldLook,
 } from "./fieldLook";
@@ -115,6 +117,8 @@ export {
   type GoldenDressingLook,
   type StrewnPiece,
 } from "./sandsDressing";
+export { AIN_VESHAN_DRESSING, AIN_VESHAN_PATCHES } from "./ainVeshan";
+export { planGroundPatches, type GroundPatch, type GroundPatchLooks } from "./groundPatch";
 export {
   WAYFARERS_ROADS,
   planBareSignposts,
@@ -175,10 +179,13 @@ export {
   planRoadHome,
   planStillWater,
   planWaterTiles,
+  standInKinds,
   type DenHollow,
   type FieldDressingLook,
   type FieldPiece,
   type KeepOut,
+  type PropArt,
+  type PropLook,
   type RoadHome,
   type WaterSurface,
 } from "./fieldDressing";
@@ -194,11 +201,13 @@ export {
   addRoof,
   addWallPieces,
   addWalls,
+  addWildEdge,
   coverOf,
   hasWallArt,
   showLook,
   showState,
   slabCover,
+  wildFrame,
   type BuildingOptions,
   type BuildingPart,
   type BuiltBuilding,
@@ -208,4 +217,17 @@ export {
   type BuiltPerimeter,
   type BuiltWalls,
   type FloorGround,
+  type WildEdgeDrawn,
 } from "./scene";
+export {
+  planWildEdge,
+  type EdgeFlat,
+  type EdgeKit,
+  type EdgePiece,
+  type EdgeRun,
+  type WildEdgePlan,
+  type WildFlat,
+  type WildGate,
+  type WildStanding,
+} from "./wildEdge";
+export { EDGE_KITS, edgeKitOf } from "./edgeKits";

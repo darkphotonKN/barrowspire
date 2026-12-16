@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { projectedBounds, worldToScreen, type Point } from "@/render/iso/projection";
 import type { WallState } from "@/types/gameState";
@@ -16,11 +18,16 @@ import {
   HUB_GATE_DRESSING,
   HUB_GRAVEYARD_SPUR,
   HUB_KEEP_OUT,
+  HUB_MEADOWS_DAYLIGHT,
   HUB_PATHS,
   HUB_SIZE,
+  HUB_SPIRE_FACADE,
+  HUB_SPIRE_FACADE_FRAME,
   HUB_STALLS,
   HUB_WASHING_LINE,
   HUB_WELL,
+  HUB_WILD_KEEP_CLEAR,
+  beyondEdgeTint,
   fenceFootprint,
   fenceSegments,
   keepOutBreaches,
@@ -34,6 +41,7 @@ import { GRAVEYARD_GAP, HUB_GRAVEYARD, HUB_GRAVEYARD_WALL, HUB_WAYSIDE_CROSS } f
 import { townDoorGap, townDoorStrip, townWalls, type TownDoorGap } from "./hubTown.fixture";
 import { HUB_TOWN_GOLDEN } from "./hubTownGolden";
 import { ROOF_EAVE } from "./roofs";
+import { WILD_DUSK, pastEdge, wildDuskShade } from "./ground";
 
 /**
  * The town's buildings, from the golden of game-server/game-service/internal/game/hub_map.go
@@ -425,5 +433,79 @@ describe("fenceSegments", () => {
       { x: 300, y: 760 },
       { x: 400, y: 760 },
     ]);
+  });
+});
+
+describe("what the hub's wild edge keeps clear of (FS-J08ZC §C R15, R31)", () => {
+  const inAny = (p: Point) =>
+    HUB_WILD_KEEP_CLEAR.some((r) => p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height);
+  /** Every world point on a 10 px grid over a rect, edges included. */
+  const grid = (x: number, y: number, w: number, h: number): Point[] => {
+    const out: Point[] = [];
+    for (let px = x; px <= x + w; px += 10) for (let py = y; py <= y + h; py += 10) out.push({ x: px, y: py });
+    return out;
+  };
+  const uncovered = (points: Point[]) => points.filter((p) => !inAny(p)).map((p) => `(${p.x}, ${p.y})`);
+
+  it("covers each gate's apron", () => {
+    for (const a of HUB_APRONS) expect(uncovered(grid(a.x, a.y, a.width, a.height)), `apron at ${a.x},${a.y}`).toEqual([]);
+  });
+
+  it("covers the east road's fences past the edge", () => {
+    for (const run of HUB_BEYOND_EDGE_FENCES) {
+      const [x, y, w, h] = squareOf(fenceFootprint(run));
+      expect(uncovered(grid(x, y, w, h)), `fence from ${run.at.x},${run.at.y}`).toEqual([]);
+    }
+  });
+
+  it("covers the daylight pool's bright core on the road east", () => {
+    const { at } = HUB_MEADOWS_DAYLIGHT;
+    // within half the light's radius, screen px, of its centre
+    const c = worldToScreen(at.x, at.y);
+    const core = grid(at.x - 300, at.y - 300, 600, 600).filter((p) => {
+      const s = worldToScreen(p.x, p.y);
+      return Math.hypot(s.x - c.x, s.y - c.y) <= HUB_MEADOWS_DAYLIGHT.radius / 2;
+    });
+    expect(core.length).toBeGreaterThan(100);
+    expect(uncovered(core)).toEqual([]);
+  });
+
+  it("covers a tree's crown round each old tree past the west edge", () => {
+    for (const spot of HUB_BEYOND_EDGE)
+      expect(uncovered(grid(spot.at.x - 50, spot.at.y - 50, 100, 100)), label(spot)).toEqual([]);
+  });
+
+  it("covers every point past the edge whose foot would stand in the Spire facade's drawn frame", () => {
+    const f = HUB_SPIRE_FACADE_FRAME;
+    const foot = worldToScreen(HUB_SPIRE_FACADE.at.x, HUB_SPIRE_FACADE.at.y);
+    const frame = { x: foot.x - f.anchor.x * f.width, y: foot.y - f.anchor.y * f.height };
+    const inFrame = grid(-400, -1200, 2000, 1200).filter((p) => {
+      const s = worldToScreen(p.x, p.y);
+      return p.y < 0 && s.x >= frame.x && s.x <= frame.x + f.width && s.y >= frame.y && s.y <= frame.y + f.height;
+    });
+    expect(inFrame).toContainEqual(HUB_SPIRE_FACADE.at);
+    expect(uncovered(inFrame)).toEqual([]);
+  });
+
+  it("keeps the facade's top off screen: its frame rises past the camera's reach (FS-0XMCP R16)", () => {
+    const f = HUB_SPIRE_FACADE_FRAME;
+    const foot = worldToScreen(HUB_SPIRE_FACADE.at.x, HUB_SPIRE_FACADE.at.y);
+    const reach = projectedBounds(HUB_SIZE.width, HUB_SIZE.height, HUB_CAMERA_MARGIN);
+    expect(foot.y - f.anchor.y * f.height).toBeLessThan(reach.y);
+  });
+
+  it("holds the facade's frame to the baked sheet's", () => {
+    const manifest = JSON.parse(readFileSync(join(__dirname, "../../../public/art/manifest.json"), "utf8"));
+    const sheet = manifest.sheets[HUB_SPIRE_FACADE.sheet];
+    const k = sheet.scale ?? 1;
+    expect(HUB_SPIRE_FACADE_FRAME).toEqual({ width: sheet.frameWidth / k, height: sheet.frameHeight / k, anchor: sheet.anchor });
+  });
+
+  it("darkens the old trees past the edge on the wild edge's own curve, wildDusk (R31)", () => {
+    for (const spot of HUB_BEYOND_EDGE)
+      expect(beyondEdgeTint(spot.at), label(spot)).toBe(wildDuskShade(pastEdge(spot.at, HUB_SIZE.width, HUB_SIZE.height)));
+    // the deeper the darker, and never past the wild edge's most
+    expect(beyondEdgeTint({ x: -250, y: 410 }) & 0xff).toBeLessThan(beyondEdgeTint({ x: -40, y: 330 }) & 0xff);
+    expect(beyondEdgeTint({ x: -5000, y: 410 })).toBe(wildDuskShade(WILD_DUSK.over));
   });
 });

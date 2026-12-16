@@ -6,11 +6,14 @@
  *   gap's width and a body either side, `DOOR_GROUND_DEPTH` out, §D R28). The field's keep-out
  *   dressing, tree stands and verges never stand on it.
  * - its **kit**: a cot, a stool, a pot and hanging herbs (the Fen's: a lit hearth, a stool, a
- *   barrel and a shelf, FS-T1V3G R26), laid relative to the room against its back wall, so the walk
- *   in from the door and the room's middle, where a resident stands, stay clear. A spot the room is
+ *   barrel and a shelf, FS-T1V3G R26; Ain Veshan's: a mat, a pot and a stool, FS-R1SG7 R33), laid
+ *   relative to the room against its back wall, so the walk in from the door and the room's
+ *   middle, where a resident stands, stay clear. A spot the room is
  *   too small for is left out. Furnishing nothing: nothing in it collides (R23). The cot, the pot and
  *   the herbs are the kit's own sheets (bake models/hut.js); until one is baked its spot holds a prop
  *   already baked in its place: a bedroll, a water butt, potted herbs.
+ * - its **look**, in a field whose huts name their own (Ain Veshan's adobe, FS-R1SG7 §G R33): the
+ *   walls and roof it is built in, in place of the town's timber, once its sheets are baked.
  * - its **stilts**, in a field whose huts stand on them (the Fen's, FS-T1V3G R26): a plank deck
  *   with its posts out from each face its water keep-outs lie against.
  *
@@ -23,8 +26,9 @@ import { PLAYER_RADIUS, type Point, type Rect } from "@/render/iso/projection";
 import type { WallState } from "@/types/gameState";
 import { doorGaps, type DoorGap } from "./buildingLooks";
 import { housesFrom, splitBuildings, type House } from "./houses";
-import type { IndoorSpot } from "./hubInteriors";
+import type { IndoorSpot, TownHouseLook } from "./hubInteriors";
 import { ROOF_EAVE } from "./roofs";
+import { TIMBER_WALLS } from "./walls";
 
 /** How deep the ground before a hut's door runs, out from its door face, in world px (§D R28). */
 export const DOOR_GROUND_DEPTH = 120;
@@ -127,21 +131,68 @@ export const FEN_HUT_KIT: HutKit = [
   { u: 60, v: 0, r: 36, size: [72, 24], look: { sheet: "shelf", index: 0 }, tall: true, northWall: true },
 ];
 
-/** How a field's huts differ from the hermit's: their own kit, and whether they stand on stilts at the water. */
+/**
+ * Ain Veshan's kit (FS-R1SG7 §G R33), for the same 200 × 200 room: a sleeping mat down the left wall,
+ * a water pot in the far corner, a stool by it. Its door may stand in any face (the huts face the
+ * plaza), and the kit turns with it, so the walk in and the middle stay clear whichever it is.
+ */
+export const VESHAN_HUT_KIT: HutKit = [
+  // a woven mat laid flat down the left wall, running out from the back
+  { u: 40, v: 63, r: 36, size: [72, 110], look: { sheet: "rug", index: 0, flat: true, along: true } },
+  // the water pot in the far corner; meanwhile a water butt
+  { u: 176, v: 24, r: 16, size: [32, 32], look: { sheet: "pot" }, standIn: { sheet: "barrel" } },
+  { u: 140, v: 36, r: 12, size: [24, 24], look: { sheet: "stool", index: 0 } },
+];
+
+/**
+ * The adobe house (FS-R1SG7 §G R33, §J R42): the timber house's pieces re-made in mud plaster, named
+ * `adobe_` + each timber piece's name with the same kinds and shares, under a palm-thatch roof set
+ * cut as the town's, with no chimney.
+ */
+export const ADOBE_LOOK: TownHouseLook = {
+  sheets: { ...TIMBER_WALLS, prefix: "adobe_" },
+  roof: { prefix: "adobe_", chimney: false },
+};
+
+/**
+ * How a field's huts differ from the hermit's: their own kit, whether they stand on stilts at the
+ * water, and their own house look.
+ */
 interface FieldHuts {
   kit: HutKit;
   /** Raised on a plank platform, its posts showing, at each face its water lies against ({@link planHutStilts}). */
   stilted?: true;
+  /** The look its huts are built in; absent, the town's timber house (`townHouseLook`). */
+  look?: TownHouseLook;
 }
 
-/** Each field whose huts are not the hermit's, by field id: the Fen's Mother Silt's stilt hut (FS-T1V3G §C R26). */
+/**
+ * Each field whose huts are not the hermit's, by field id: the Fen's Mother Silt's stilt hut
+ * (FS-T1V3G §C R26), Ain Veshan's adobe huts (FS-R1SG7 §G R33).
+ */
 const FIELD_HUTS: Partial<Record<FieldId, FieldHuts>> = {
   forlorn_fen: { kit: FEN_HUT_KIT, stilted: true },
+  ain_veshan: { kit: VESHAN_HUT_KIT, look: ADOBE_LOOK },
 };
 
 /** The kit a field's huts are dressed in: its own where {@link FIELD_HUTS} names one, else the hermit's. */
 export function hutKitOf(field: FieldId): HutKit {
   return FIELD_HUTS[field]?.kit ?? HUT_KIT;
+}
+
+/**
+ * The look a field's huts are built in, in place of the town's: its own where {@link FIELD_HUTS}
+ * names one and the art has baked it (`baked` reports its walls' and its roof's sheets), else none,
+ * and they stand in the town's timber look. The whole look stands in, never a piece of it, so a hut
+ * is never half adobe and half timber.
+ */
+export function hutLookOf(field: FieldId, baked: (sheet: string) => boolean): TownHouseLook | undefined {
+  const look = FIELD_HUTS[field]?.look;
+  if (!look) return undefined;
+  // the sheets the wall and roof drawing each read to tell baked art from its placeholder
+  const walls = baked(`${look.sheets.prefix}wall_back_plain_x`);
+  const roof = baked(`${look.roof.prefix}roof_slope`);
+  return walls && roof ? look : undefined;
 }
 
 /** How near a face its water must lie for a stilted hut to stand on its platform there, in world px. */

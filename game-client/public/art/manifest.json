@@ -23,6 +23,12 @@
     }
   },
   "atlases": {
+    "adobe-0": {
+      "image": "adobe-0.png",
+      "width": 2040,
+      "height": 292,
+      "sha256": "7dc3ad0da26abb974b852e50e68e76b8cf73471d42c812ab9ca3728fe14f33e4"
+    },
     "archer-0": {
       "image": "archer-0.png",
       "width": 1832,
@@ -392,6 +398,12 @@
       "width": 2044,
       "height": 2068,
       "sha256": "6719504c53773d2bcefe08594d3dbf2855e98500fa65480862f7fd356b79b452"
+    },
+    "folk-2": {
+      "image": "folk-2.png",
+      "width": 2032,
+      "height": 1524,
+      "sha256": "5e9feeec4e578885391fa5e845586ef4cd30080d9c23d369a866d64fc5e7155e"
     },
     "forest-0": {
       "image": "forest-0.png",
@@ -1571,6 +1583,12 @@
       "height": 3684,
       "sha256": "c76577068d25a7a0e9f96e089e2f6a72e2bb64afb121e691308ba8fa693d2c5f"
     },
+    "veshan-0": {
+      "image": "veshan-0.png",
+      "width": 1924,
+      "height": 348,
+      "sha256": "7658677ab09827c0d1824932c8e55a86adc8c24865bb83a5470e8a744ced8ddd"
+    },
     "wight_archer-0": {
       "image": "wight_archer-0.png",
       "width": 2032,
@@ -1594,6 +1612,24 @@
       "width": 2008,
       "height": 3824,
       "sha256": "b126b5db4cb74764f611dd733841b84649a65cf0e360560e5ba3ec019d65ae64"
+    },
+    "wilds_hills-0": {
+      "image": "wilds_hills-0.png",
+      "width": 668,
+      "height": 124,
+      "sha256": "ea25c226104ec7f6e464ec8f326e93f9b4f47008c1968418e399f99fa06f0cfd"
+    },
+    "wilds_north-0": {
+      "image": "wilds_north-0.png",
+      "width": 1624,
+      "height": 376,
+      "sha256": "424e8ffb7ad2ad7ea224c7256de4069cafd39bfe669e1b48e6479833f0128653"
+    },
+    "wilds_sandstone-0": {
+      "image": "wilds_sandstone-0.png",
+      "width": 1264,
+      "height": 396,
+      "sha256": "06c9aab1f4d9c515d8c3d6f3c2a339c6becd0e97383046f0d7c7ded70780f848"
     },
     "wizard-0": {
       "image": "wizard-0.png",
@@ -1705,6 +1741,1018 @@
     }
   },
   "sheets": {
+    "adobe_door_head_x": {
+      "atlas": "adobe-0",
+      "frameWidth": 84,
+      "frameHeight": 193,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.8756476683937824
+      },
+      "directions": 1,
+      "animations": {
+        "default": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 210,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/building.js#doorHead",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_door_head_y": {
+      "atlas": "adobe-0",
+      "frameWidth": 84,
+      "frameHeight": 193,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.8756476683937824
+      },
+      "directions": 1,
+      "animations": {
+        "default": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 296,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/building.js#doorHead",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_post_back": {
+      "atlas": "adobe-0",
+      "frameWidth": 32,
+      "frameHeight": 170,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9411764705882353
+      },
+      "directions": 1,
+      "animations": {
+        "default": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1894,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#post",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_post_front": {
+      "atlas": "adobe-0",
+      "frameWidth": 32,
+      "frameHeight": 72,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.8611111111111112
+      },
+      "directions": 1,
+      "animations": {
+        "default": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1086,
+                "y": 206
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#post",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_roof_gable_x": {
+      "atlas": "adobe-0",
+      "frameWidth": 50,
+      "frameHeight": 202,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9207920792079208
+      },
+      "directions": 1,
+      "animations": {
+        "s": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 2,
+                "y": 2
+              }
+            ]
+          ]
+        },
+        "n": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 54,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/building.js#timberGable",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_roof_gable_y": {
+      "atlas": "adobe-0",
+      "frameWidth": 50,
+      "frameHeight": 202,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9207920792079208
+      },
+      "directions": 1,
+      "animations": {
+        "e": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 106,
+                "y": 2
+              }
+            ]
+          ]
+        },
+        "w": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 158,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/building.js#timberGable",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_roof_ridge": {
+      "atlas": "adobe-0",
+      "frameWidth": 56,
+      "frameHeight": 40,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.6
+      },
+      "directions": 1,
+      "animations": {
+        "x": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1120,
+                "y": 206
+              }
+            ]
+          ]
+        },
+        "y": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1178,
+                "y": 206
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#roofRidge",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_roof_slope": {
+      "atlas": "adobe-0",
+      "frameWidth": 80,
+      "frameHeight": 75,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.7066666666666667
+      },
+      "directions": 1,
+      "animations": {
+        "s": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 758,
+                "y": 206
+              }
+            ]
+          ]
+        },
+        "e": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 840,
+                "y": 206
+              }
+            ]
+          ]
+        },
+        "n": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 922,
+                "y": 206
+              }
+            ]
+          ]
+        },
+        "w": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1004,
+                "y": 206
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#roofSlope",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_back_brace_x": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 382,
+                "y": 2
+              },
+              {
+                "x": 436,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_back_brace_y": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 490,
+                "y": 2
+              },
+              {
+                "x": 544,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_back_plain_x": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 598,
+                "y": 2
+              },
+              {
+                "x": 652,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_back_plain_y": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 706,
+                "y": 2
+              },
+              {
+                "x": 760,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_back_torch_x": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 814,
+                "y": 2
+              },
+              {
+                "x": 868,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "light": {
+        "offset": {
+          "x": -10,
+          "y": -95
+        },
+        "radius": 220,
+        "color": "amber",
+        "flicker": 0.6
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_back_torch_y": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 922,
+                "y": 2
+              },
+              {
+                "x": 976,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "light": {
+        "offset": {
+          "x": 10,
+          "y": -95
+        },
+        "radius": 220,
+        "color": "amber",
+        "flicker": 0.6
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_back_window_x": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1030,
+                "y": 2
+              },
+              {
+                "x": 1084,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "light": {
+        "offset": {
+          "x": -3,
+          "y": -83
+        },
+        "radius": 140,
+        "color": "amberBright",
+        "flicker": 0.1
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_back_window_y": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1138,
+                "y": 2
+              },
+              {
+                "x": 1192,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "light": {
+        "offset": {
+          "x": 3,
+          "y": -83
+        },
+        "radius": 140,
+        "color": "amberBright",
+        "flicker": 0.1
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_exterior_brace_x": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1246,
+                "y": 2
+              },
+              {
+                "x": 1300,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/building.js#timberExterior",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_exterior_brace_y": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1354,
+                "y": 2
+              },
+              {
+                "x": 1408,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/building.js#timberExterior",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_exterior_plain_x": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1462,
+                "y": 2
+              },
+              {
+                "x": 1516,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/building.js#timberExterior",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_exterior_plain_y": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1570,
+                "y": 2
+              },
+              {
+                "x": 1624,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/building.js#timberExterior",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_exterior_window_x": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1678,
+                "y": 2
+              },
+              {
+                "x": 1732,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/building.js#timberExterior",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_exterior_window_y": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1786,
+                "y": 2
+              },
+              {
+                "x": 1840,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/building.js#timberExterior",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_front_brace_x": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 79,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.7974683544303798
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 110,
+                "y": 206
+              },
+              {
+                "x": 164,
+                "y": 206
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_front_brace_y": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 79,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.7974683544303798
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 218,
+                "y": 206
+              },
+              {
+                "x": 272,
+                "y": 206
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_front_plain_x": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 79,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.7974683544303798
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 326,
+                "y": 206
+              },
+              {
+                "x": 380,
+                "y": 206
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_front_plain_y": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 79,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.7974683544303798
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 434,
+                "y": 206
+              },
+              {
+                "x": 488,
+                "y": 206
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_front_torch_x": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 82,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.8048780487804879
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1928,
+                "y": 2
+              },
+              {
+                "x": 1982,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "light": {
+        "offset": {
+          "x": 0,
+          "y": -56
+        },
+        "radius": 160,
+        "color": "amber",
+        "flicker": 0.6
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_front_torch_y": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 82,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.8048780487804879
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 2,
+                "y": 206
+              },
+              {
+                "x": 56,
+                "y": 206
+              }
+            ]
+          ]
+        }
+      },
+      "light": {
+        "offset": {
+          "x": 0,
+          "y": -56
+        },
+        "radius": 160,
+        "color": "amber",
+        "flicker": 0.6
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_front_window_x": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 79,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.7974683544303798
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 542,
+                "y": 206
+              },
+              {
+                "x": 596,
+                "y": 206
+              }
+            ]
+          ]
+        }
+      },
+      "light": {
+        "offset": {
+          "x": -3,
+          "y": -30
+        },
+        "radius": 90,
+        "color": "amberBright",
+        "flicker": 0.1
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_front_window_y": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 79,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.7974683544303798
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 650,
+                "y": 206
+              },
+              {
+                "x": 704,
+                "y": 206
+              }
+            ]
+          ]
+        }
+      },
+      "light": {
+        "offset": {
+          "x": 3,
+          "y": -30
+        },
+        "radius": 90,
+        "color": "amberBright",
+        "flicker": 0.1
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
     "altar": {
       "atlas": "summoning-0",
       "frameWidth": 70,
@@ -201704,6 +202752,1305 @@
       "source": "authored: tools/bake/page/characters/folk.js#quartermaster",
       "licence": "Barrowspire original work (procedural, no third-party assets)"
     },
+    "folk_resident_robe": {
+      "atlas": "folk-2",
+      "frameWidth": 80,
+      "frameHeight": 93,
+      "anchor": {
+        "x": 0.3625,
+        "y": 0.8279569892473119
+      },
+      "directions": 8,
+      "animations": {
+        "idle": {
+          "fps": 3,
+          "loop": true,
+          "frames": [
+            [
+              {
+                "x": 2,
+                "y": 2
+              },
+              {
+                "x": 84,
+                "y": 2
+              },
+              {
+                "x": 166,
+                "y": 2
+              },
+              {
+                "x": 248,
+                "y": 2
+              }
+            ],
+            [
+              {
+                "x": 330,
+                "y": 2
+              },
+              {
+                "x": 412,
+                "y": 2
+              },
+              {
+                "x": 494,
+                "y": 2
+              },
+              {
+                "x": 576,
+                "y": 2
+              }
+            ],
+            [
+              {
+                "x": 658,
+                "y": 2
+              },
+              {
+                "x": 740,
+                "y": 2
+              },
+              {
+                "x": 822,
+                "y": 2
+              },
+              {
+                "x": 904,
+                "y": 2
+              }
+            ],
+            [
+              {
+                "x": 986,
+                "y": 2
+              },
+              {
+                "x": 1068,
+                "y": 2
+              },
+              {
+                "x": 1150,
+                "y": 2
+              },
+              {
+                "x": 1232,
+                "y": 2
+              }
+            ],
+            [
+              {
+                "x": 1314,
+                "y": 2
+              },
+              {
+                "x": 1396,
+                "y": 2
+              },
+              {
+                "x": 1478,
+                "y": 2
+              },
+              {
+                "x": 1560,
+                "y": 2
+              }
+            ],
+            [
+              {
+                "x": 1642,
+                "y": 2
+              },
+              {
+                "x": 1724,
+                "y": 2
+              },
+              {
+                "x": 1806,
+                "y": 2
+              },
+              {
+                "x": 1888,
+                "y": 2
+              }
+            ],
+            [
+              {
+                "x": 2,
+                "y": 97
+              },
+              {
+                "x": 84,
+                "y": 97
+              },
+              {
+                "x": 166,
+                "y": 97
+              },
+              {
+                "x": 248,
+                "y": 97
+              }
+            ],
+            [
+              {
+                "x": 330,
+                "y": 97
+              },
+              {
+                "x": 412,
+                "y": 97
+              },
+              {
+                "x": 494,
+                "y": 97
+              },
+              {
+                "x": 576,
+                "y": 97
+              }
+            ]
+          ]
+        },
+        "walk": {
+          "fps": 10,
+          "loop": true,
+          "frames": [
+            [
+              {
+                "x": 658,
+                "y": 97
+              },
+              {
+                "x": 740,
+                "y": 97
+              },
+              {
+                "x": 822,
+                "y": 97
+              },
+              {
+                "x": 904,
+                "y": 97
+              },
+              {
+                "x": 986,
+                "y": 97
+              },
+              {
+                "x": 1068,
+                "y": 97
+              },
+              {
+                "x": 1150,
+                "y": 97
+              },
+              {
+                "x": 1232,
+                "y": 97
+              }
+            ],
+            [
+              {
+                "x": 1314,
+                "y": 97
+              },
+              {
+                "x": 1396,
+                "y": 97
+              },
+              {
+                "x": 1478,
+                "y": 97
+              },
+              {
+                "x": 1560,
+                "y": 97
+              },
+              {
+                "x": 1642,
+                "y": 97
+              },
+              {
+                "x": 1724,
+                "y": 97
+              },
+              {
+                "x": 1806,
+                "y": 97
+              },
+              {
+                "x": 1888,
+                "y": 97
+              }
+            ],
+            [
+              {
+                "x": 2,
+                "y": 192
+              },
+              {
+                "x": 84,
+                "y": 192
+              },
+              {
+                "x": 166,
+                "y": 192
+              },
+              {
+                "x": 248,
+                "y": 192
+              },
+              {
+                "x": 330,
+                "y": 192
+              },
+              {
+                "x": 412,
+                "y": 192
+              },
+              {
+                "x": 494,
+                "y": 192
+              },
+              {
+                "x": 576,
+                "y": 192
+              }
+            ],
+            [
+              {
+                "x": 658,
+                "y": 192
+              },
+              {
+                "x": 740,
+                "y": 192
+              },
+              {
+                "x": 822,
+                "y": 192
+              },
+              {
+                "x": 904,
+                "y": 192
+              },
+              {
+                "x": 986,
+                "y": 192
+              },
+              {
+                "x": 1068,
+                "y": 192
+              },
+              {
+                "x": 1150,
+                "y": 192
+              },
+              {
+                "x": 1232,
+                "y": 192
+              }
+            ],
+            [
+              {
+                "x": 1314,
+                "y": 192
+              },
+              {
+                "x": 1396,
+                "y": 192
+              },
+              {
+                "x": 1478,
+                "y": 192
+              },
+              {
+                "x": 1560,
+                "y": 192
+              },
+              {
+                "x": 1642,
+                "y": 192
+              },
+              {
+                "x": 1724,
+                "y": 192
+              },
+              {
+                "x": 1806,
+                "y": 192
+              },
+              {
+                "x": 1888,
+                "y": 192
+              }
+            ],
+            [
+              {
+                "x": 2,
+                "y": 287
+              },
+              {
+                "x": 84,
+                "y": 287
+              },
+              {
+                "x": 166,
+                "y": 287
+              },
+              {
+                "x": 248,
+                "y": 287
+              },
+              {
+                "x": 330,
+                "y": 287
+              },
+              {
+                "x": 412,
+                "y": 287
+              },
+              {
+                "x": 494,
+                "y": 287
+              },
+              {
+                "x": 576,
+                "y": 287
+              }
+            ],
+            [
+              {
+                "x": 658,
+                "y": 287
+              },
+              {
+                "x": 740,
+                "y": 287
+              },
+              {
+                "x": 822,
+                "y": 287
+              },
+              {
+                "x": 904,
+                "y": 287
+              },
+              {
+                "x": 986,
+                "y": 287
+              },
+              {
+                "x": 1068,
+                "y": 287
+              },
+              {
+                "x": 1150,
+                "y": 287
+              },
+              {
+                "x": 1232,
+                "y": 287
+              }
+            ],
+            [
+              {
+                "x": 1314,
+                "y": 287
+              },
+              {
+                "x": 1396,
+                "y": 287
+              },
+              {
+                "x": 1478,
+                "y": 287
+              },
+              {
+                "x": 1560,
+                "y": 287
+              },
+              {
+                "x": 1642,
+                "y": 287
+              },
+              {
+                "x": 1724,
+                "y": 287
+              },
+              {
+                "x": 1806,
+                "y": 287
+              },
+              {
+                "x": 1888,
+                "y": 287
+              }
+            ]
+          ]
+        },
+        "idle_indigo": {
+          "fps": 3,
+          "loop": true,
+          "frames": [
+            [
+              {
+                "x": 2,
+                "y": 382
+              },
+              {
+                "x": 84,
+                "y": 382
+              },
+              {
+                "x": 166,
+                "y": 382
+              },
+              {
+                "x": 248,
+                "y": 382
+              }
+            ],
+            [
+              {
+                "x": 330,
+                "y": 382
+              },
+              {
+                "x": 412,
+                "y": 382
+              },
+              {
+                "x": 494,
+                "y": 382
+              },
+              {
+                "x": 576,
+                "y": 382
+              }
+            ],
+            [
+              {
+                "x": 658,
+                "y": 382
+              },
+              {
+                "x": 740,
+                "y": 382
+              },
+              {
+                "x": 822,
+                "y": 382
+              },
+              {
+                "x": 904,
+                "y": 382
+              }
+            ],
+            [
+              {
+                "x": 986,
+                "y": 382
+              },
+              {
+                "x": 1068,
+                "y": 382
+              },
+              {
+                "x": 1150,
+                "y": 382
+              },
+              {
+                "x": 1232,
+                "y": 382
+              }
+            ],
+            [
+              {
+                "x": 1314,
+                "y": 382
+              },
+              {
+                "x": 1396,
+                "y": 382
+              },
+              {
+                "x": 1478,
+                "y": 382
+              },
+              {
+                "x": 1560,
+                "y": 382
+              }
+            ],
+            [
+              {
+                "x": 1642,
+                "y": 382
+              },
+              {
+                "x": 1724,
+                "y": 382
+              },
+              {
+                "x": 1806,
+                "y": 382
+              },
+              {
+                "x": 1888,
+                "y": 382
+              }
+            ],
+            [
+              {
+                "x": 2,
+                "y": 477
+              },
+              {
+                "x": 84,
+                "y": 477
+              },
+              {
+                "x": 166,
+                "y": 477
+              },
+              {
+                "x": 248,
+                "y": 477
+              }
+            ],
+            [
+              {
+                "x": 330,
+                "y": 477
+              },
+              {
+                "x": 412,
+                "y": 477
+              },
+              {
+                "x": 494,
+                "y": 477
+              },
+              {
+                "x": 576,
+                "y": 477
+              }
+            ]
+          ]
+        },
+        "walk_indigo": {
+          "fps": 10,
+          "loop": true,
+          "frames": [
+            [
+              {
+                "x": 658,
+                "y": 477
+              },
+              {
+                "x": 740,
+                "y": 477
+              },
+              {
+                "x": 822,
+                "y": 477
+              },
+              {
+                "x": 904,
+                "y": 477
+              },
+              {
+                "x": 986,
+                "y": 477
+              },
+              {
+                "x": 1068,
+                "y": 477
+              },
+              {
+                "x": 1150,
+                "y": 477
+              },
+              {
+                "x": 1232,
+                "y": 477
+              }
+            ],
+            [
+              {
+                "x": 1314,
+                "y": 477
+              },
+              {
+                "x": 1396,
+                "y": 477
+              },
+              {
+                "x": 1478,
+                "y": 477
+              },
+              {
+                "x": 1560,
+                "y": 477
+              },
+              {
+                "x": 1642,
+                "y": 477
+              },
+              {
+                "x": 1724,
+                "y": 477
+              },
+              {
+                "x": 1806,
+                "y": 477
+              },
+              {
+                "x": 1888,
+                "y": 477
+              }
+            ],
+            [
+              {
+                "x": 2,
+                "y": 572
+              },
+              {
+                "x": 84,
+                "y": 572
+              },
+              {
+                "x": 166,
+                "y": 572
+              },
+              {
+                "x": 248,
+                "y": 572
+              },
+              {
+                "x": 330,
+                "y": 572
+              },
+              {
+                "x": 412,
+                "y": 572
+              },
+              {
+                "x": 494,
+                "y": 572
+              },
+              {
+                "x": 576,
+                "y": 572
+              }
+            ],
+            [
+              {
+                "x": 658,
+                "y": 572
+              },
+              {
+                "x": 740,
+                "y": 572
+              },
+              {
+                "x": 822,
+                "y": 572
+              },
+              {
+                "x": 904,
+                "y": 572
+              },
+              {
+                "x": 986,
+                "y": 572
+              },
+              {
+                "x": 1068,
+                "y": 572
+              },
+              {
+                "x": 1150,
+                "y": 572
+              },
+              {
+                "x": 1232,
+                "y": 572
+              }
+            ],
+            [
+              {
+                "x": 1314,
+                "y": 572
+              },
+              {
+                "x": 1396,
+                "y": 572
+              },
+              {
+                "x": 1478,
+                "y": 572
+              },
+              {
+                "x": 1560,
+                "y": 572
+              },
+              {
+                "x": 1642,
+                "y": 572
+              },
+              {
+                "x": 1724,
+                "y": 572
+              },
+              {
+                "x": 1806,
+                "y": 572
+              },
+              {
+                "x": 1888,
+                "y": 572
+              }
+            ],
+            [
+              {
+                "x": 2,
+                "y": 667
+              },
+              {
+                "x": 84,
+                "y": 667
+              },
+              {
+                "x": 166,
+                "y": 667
+              },
+              {
+                "x": 248,
+                "y": 667
+              },
+              {
+                "x": 330,
+                "y": 667
+              },
+              {
+                "x": 412,
+                "y": 667
+              },
+              {
+                "x": 494,
+                "y": 667
+              },
+              {
+                "x": 576,
+                "y": 667
+              }
+            ],
+            [
+              {
+                "x": 658,
+                "y": 667
+              },
+              {
+                "x": 740,
+                "y": 667
+              },
+              {
+                "x": 822,
+                "y": 667
+              },
+              {
+                "x": 904,
+                "y": 667
+              },
+              {
+                "x": 986,
+                "y": 667
+              },
+              {
+                "x": 1068,
+                "y": 667
+              },
+              {
+                "x": 1150,
+                "y": 667
+              },
+              {
+                "x": 1232,
+                "y": 667
+              }
+            ],
+            [
+              {
+                "x": 1314,
+                "y": 667
+              },
+              {
+                "x": 1396,
+                "y": 667
+              },
+              {
+                "x": 1478,
+                "y": 667
+              },
+              {
+                "x": 1560,
+                "y": 667
+              },
+              {
+                "x": 1642,
+                "y": 667
+              },
+              {
+                "x": 1724,
+                "y": 667
+              },
+              {
+                "x": 1806,
+                "y": 667
+              },
+              {
+                "x": 1888,
+                "y": 667
+              }
+            ]
+          ]
+        },
+        "idle_ochre": {
+          "fps": 3,
+          "loop": true,
+          "frames": [
+            [
+              {
+                "x": 2,
+                "y": 762
+              },
+              {
+                "x": 84,
+                "y": 762
+              },
+              {
+                "x": 166,
+                "y": 762
+              },
+              {
+                "x": 248,
+                "y": 762
+              }
+            ],
+            [
+              {
+                "x": 330,
+                "y": 762
+              },
+              {
+                "x": 412,
+                "y": 762
+              },
+              {
+                "x": 494,
+                "y": 762
+              },
+              {
+                "x": 576,
+                "y": 762
+              }
+            ],
+            [
+              {
+                "x": 658,
+                "y": 762
+              },
+              {
+                "x": 740,
+                "y": 762
+              },
+              {
+                "x": 822,
+                "y": 762
+              },
+              {
+                "x": 904,
+                "y": 762
+              }
+            ],
+            [
+              {
+                "x": 986,
+                "y": 762
+              },
+              {
+                "x": 1068,
+                "y": 762
+              },
+              {
+                "x": 1150,
+                "y": 762
+              },
+              {
+                "x": 1232,
+                "y": 762
+              }
+            ],
+            [
+              {
+                "x": 1314,
+                "y": 762
+              },
+              {
+                "x": 1396,
+                "y": 762
+              },
+              {
+                "x": 1478,
+                "y": 762
+              },
+              {
+                "x": 1560,
+                "y": 762
+              }
+            ],
+            [
+              {
+                "x": 1642,
+                "y": 762
+              },
+              {
+                "x": 1724,
+                "y": 762
+              },
+              {
+                "x": 1806,
+                "y": 762
+              },
+              {
+                "x": 1888,
+                "y": 762
+              }
+            ],
+            [
+              {
+                "x": 2,
+                "y": 857
+              },
+              {
+                "x": 84,
+                "y": 857
+              },
+              {
+                "x": 166,
+                "y": 857
+              },
+              {
+                "x": 248,
+                "y": 857
+              }
+            ],
+            [
+              {
+                "x": 330,
+                "y": 857
+              },
+              {
+                "x": 412,
+                "y": 857
+              },
+              {
+                "x": 494,
+                "y": 857
+              },
+              {
+                "x": 576,
+                "y": 857
+              }
+            ]
+          ]
+        },
+        "walk_ochre": {
+          "fps": 10,
+          "loop": true,
+          "frames": [
+            [
+              {
+                "x": 658,
+                "y": 857
+              },
+              {
+                "x": 740,
+                "y": 857
+              },
+              {
+                "x": 822,
+                "y": 857
+              },
+              {
+                "x": 904,
+                "y": 857
+              },
+              {
+                "x": 986,
+                "y": 857
+              },
+              {
+                "x": 1068,
+                "y": 857
+              },
+              {
+                "x": 1150,
+                "y": 857
+              },
+              {
+                "x": 1232,
+                "y": 857
+              }
+            ],
+            [
+              {
+                "x": 1314,
+                "y": 857
+              },
+              {
+                "x": 1396,
+                "y": 857
+              },
+              {
+                "x": 1478,
+                "y": 857
+              },
+              {
+                "x": 1560,
+                "y": 857
+              },
+              {
+                "x": 1642,
+                "y": 857
+              },
+              {
+                "x": 1724,
+                "y": 857
+              },
+              {
+                "x": 1806,
+                "y": 857
+              },
+              {
+                "x": 1888,
+                "y": 857
+              }
+            ],
+            [
+              {
+                "x": 2,
+                "y": 952
+              },
+              {
+                "x": 84,
+                "y": 952
+              },
+              {
+                "x": 166,
+                "y": 952
+              },
+              {
+                "x": 248,
+                "y": 952
+              },
+              {
+                "x": 330,
+                "y": 952
+              },
+              {
+                "x": 412,
+                "y": 952
+              },
+              {
+                "x": 494,
+                "y": 952
+              },
+              {
+                "x": 576,
+                "y": 952
+              }
+            ],
+            [
+              {
+                "x": 658,
+                "y": 952
+              },
+              {
+                "x": 740,
+                "y": 952
+              },
+              {
+                "x": 822,
+                "y": 952
+              },
+              {
+                "x": 904,
+                "y": 952
+              },
+              {
+                "x": 986,
+                "y": 952
+              },
+              {
+                "x": 1068,
+                "y": 952
+              },
+              {
+                "x": 1150,
+                "y": 952
+              },
+              {
+                "x": 1232,
+                "y": 952
+              }
+            ],
+            [
+              {
+                "x": 1314,
+                "y": 952
+              },
+              {
+                "x": 1396,
+                "y": 952
+              },
+              {
+                "x": 1478,
+                "y": 952
+              },
+              {
+                "x": 1560,
+                "y": 952
+              },
+              {
+                "x": 1642,
+                "y": 952
+              },
+              {
+                "x": 1724,
+                "y": 952
+              },
+              {
+                "x": 1806,
+                "y": 952
+              },
+              {
+                "x": 1888,
+                "y": 952
+              }
+            ],
+            [
+              {
+                "x": 2,
+                "y": 1047
+              },
+              {
+                "x": 84,
+                "y": 1047
+              },
+              {
+                "x": 166,
+                "y": 1047
+              },
+              {
+                "x": 248,
+                "y": 1047
+              },
+              {
+                "x": 330,
+                "y": 1047
+              },
+              {
+                "x": 412,
+                "y": 1047
+              },
+              {
+                "x": 494,
+                "y": 1047
+              },
+              {
+                "x": 576,
+                "y": 1047
+              }
+            ],
+            [
+              {
+                "x": 658,
+                "y": 1047
+              },
+              {
+                "x": 740,
+                "y": 1047
+              },
+              {
+                "x": 822,
+                "y": 1047
+              },
+              {
+                "x": 904,
+                "y": 1047
+              },
+              {
+                "x": 986,
+                "y": 1047
+              },
+              {
+                "x": 1068,
+                "y": 1047
+              },
+              {
+                "x": 1150,
+                "y": 1047
+              },
+              {
+                "x": 1232,
+                "y": 1047
+              }
+            ],
+            [
+              {
+                "x": 1314,
+                "y": 1047
+              },
+              {
+                "x": 1396,
+                "y": 1047
+              },
+              {
+                "x": 1478,
+                "y": 1047
+              },
+              {
+                "x": 1560,
+                "y": 1047
+              },
+              {
+                "x": 1642,
+                "y": 1047
+              },
+              {
+                "x": 1724,
+                "y": 1047
+              },
+              {
+                "x": 1806,
+                "y": 1047
+              },
+              {
+                "x": 1888,
+                "y": 1047
+              }
+            ]
+          ]
+        }
+      },
+      "crown": 74,
+      "source": "authored: tools/bake/page/characters/folk.js#resident",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
     "folk_resident_skirt": {
       "atlas": "folk-0",
       "frameWidth": 78,
@@ -204330,6 +206677,449 @@
       },
       "crown": 106,
       "source": "authored: tools/bake/page/characters/folk.js#spirewarden",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "folk_spring_keeper": {
+      "atlas": "folk-2",
+      "frameWidth": 79,
+      "frameHeight": 93,
+      "anchor": {
+        "x": 0.3670886075949367,
+        "y": 0.8279569892473119
+      },
+      "directions": 8,
+      "animations": {
+        "idle": {
+          "fps": 3,
+          "loop": true,
+          "frames": [
+            [
+              {
+                "x": 2,
+                "y": 1142
+              },
+              {
+                "x": 83,
+                "y": 1142
+              },
+              {
+                "x": 164,
+                "y": 1142
+              },
+              {
+                "x": 245,
+                "y": 1142
+              }
+            ],
+            [
+              {
+                "x": 326,
+                "y": 1142
+              },
+              {
+                "x": 407,
+                "y": 1142
+              },
+              {
+                "x": 488,
+                "y": 1142
+              },
+              {
+                "x": 569,
+                "y": 1142
+              }
+            ],
+            [
+              {
+                "x": 650,
+                "y": 1142
+              },
+              {
+                "x": 731,
+                "y": 1142
+              },
+              {
+                "x": 812,
+                "y": 1142
+              },
+              {
+                "x": 893,
+                "y": 1142
+              }
+            ],
+            [
+              {
+                "x": 974,
+                "y": 1142
+              },
+              {
+                "x": 1055,
+                "y": 1142
+              },
+              {
+                "x": 1136,
+                "y": 1142
+              },
+              {
+                "x": 1217,
+                "y": 1142
+              }
+            ],
+            [
+              {
+                "x": 1298,
+                "y": 1142
+              },
+              {
+                "x": 1379,
+                "y": 1142
+              },
+              {
+                "x": 1460,
+                "y": 1142
+              },
+              {
+                "x": 1541,
+                "y": 1142
+              }
+            ],
+            [
+              {
+                "x": 1622,
+                "y": 1142
+              },
+              {
+                "x": 1703,
+                "y": 1142
+              },
+              {
+                "x": 1784,
+                "y": 1142
+              },
+              {
+                "x": 1865,
+                "y": 1142
+              }
+            ],
+            [
+              {
+                "x": 1946,
+                "y": 1142
+              },
+              {
+                "x": 2,
+                "y": 1237
+              },
+              {
+                "x": 83,
+                "y": 1237
+              },
+              {
+                "x": 164,
+                "y": 1237
+              }
+            ],
+            [
+              {
+                "x": 245,
+                "y": 1237
+              },
+              {
+                "x": 326,
+                "y": 1237
+              },
+              {
+                "x": 407,
+                "y": 1237
+              },
+              {
+                "x": 488,
+                "y": 1237
+              }
+            ]
+          ]
+        },
+        "walk": {
+          "fps": 10,
+          "loop": true,
+          "frames": [
+            [
+              {
+                "x": 569,
+                "y": 1237
+              },
+              {
+                "x": 650,
+                "y": 1237
+              },
+              {
+                "x": 731,
+                "y": 1237
+              },
+              {
+                "x": 812,
+                "y": 1237
+              },
+              {
+                "x": 893,
+                "y": 1237
+              },
+              {
+                "x": 974,
+                "y": 1237
+              },
+              {
+                "x": 1055,
+                "y": 1237
+              },
+              {
+                "x": 1136,
+                "y": 1237
+              }
+            ],
+            [
+              {
+                "x": 1217,
+                "y": 1237
+              },
+              {
+                "x": 1298,
+                "y": 1237
+              },
+              {
+                "x": 1379,
+                "y": 1237
+              },
+              {
+                "x": 1460,
+                "y": 1237
+              },
+              {
+                "x": 1541,
+                "y": 1237
+              },
+              {
+                "x": 1622,
+                "y": 1237
+              },
+              {
+                "x": 1703,
+                "y": 1237
+              },
+              {
+                "x": 1784,
+                "y": 1237
+              }
+            ],
+            [
+              {
+                "x": 1865,
+                "y": 1237
+              },
+              {
+                "x": 1946,
+                "y": 1237
+              },
+              {
+                "x": 2,
+                "y": 1332
+              },
+              {
+                "x": 83,
+                "y": 1332
+              },
+              {
+                "x": 164,
+                "y": 1332
+              },
+              {
+                "x": 245,
+                "y": 1332
+              },
+              {
+                "x": 326,
+                "y": 1332
+              },
+              {
+                "x": 407,
+                "y": 1332
+              }
+            ],
+            [
+              {
+                "x": 488,
+                "y": 1332
+              },
+              {
+                "x": 569,
+                "y": 1332
+              },
+              {
+                "x": 650,
+                "y": 1332
+              },
+              {
+                "x": 731,
+                "y": 1332
+              },
+              {
+                "x": 812,
+                "y": 1332
+              },
+              {
+                "x": 893,
+                "y": 1332
+              },
+              {
+                "x": 974,
+                "y": 1332
+              },
+              {
+                "x": 1055,
+                "y": 1332
+              }
+            ],
+            [
+              {
+                "x": 1136,
+                "y": 1332
+              },
+              {
+                "x": 1217,
+                "y": 1332
+              },
+              {
+                "x": 1298,
+                "y": 1332
+              },
+              {
+                "x": 1379,
+                "y": 1332
+              },
+              {
+                "x": 1460,
+                "y": 1332
+              },
+              {
+                "x": 1541,
+                "y": 1332
+              },
+              {
+                "x": 1622,
+                "y": 1332
+              },
+              {
+                "x": 1703,
+                "y": 1332
+              }
+            ],
+            [
+              {
+                "x": 1784,
+                "y": 1332
+              },
+              {
+                "x": 1865,
+                "y": 1332
+              },
+              {
+                "x": 1946,
+                "y": 1332
+              },
+              {
+                "x": 2,
+                "y": 1427
+              },
+              {
+                "x": 83,
+                "y": 1427
+              },
+              {
+                "x": 164,
+                "y": 1427
+              },
+              {
+                "x": 245,
+                "y": 1427
+              },
+              {
+                "x": 326,
+                "y": 1427
+              }
+            ],
+            [
+              {
+                "x": 407,
+                "y": 1427
+              },
+              {
+                "x": 488,
+                "y": 1427
+              },
+              {
+                "x": 569,
+                "y": 1427
+              },
+              {
+                "x": 650,
+                "y": 1427
+              },
+              {
+                "x": 731,
+                "y": 1427
+              },
+              {
+                "x": 812,
+                "y": 1427
+              },
+              {
+                "x": 893,
+                "y": 1427
+              },
+              {
+                "x": 974,
+                "y": 1427
+              }
+            ],
+            [
+              {
+                "x": 1055,
+                "y": 1427
+              },
+              {
+                "x": 1136,
+                "y": 1427
+              },
+              {
+                "x": 1217,
+                "y": 1427
+              },
+              {
+                "x": 1298,
+                "y": 1427
+              },
+              {
+                "x": 1379,
+                "y": 1427
+              },
+              {
+                "x": 1460,
+                "y": 1427
+              },
+              {
+                "x": 1541,
+                "y": 1427
+              },
+              {
+                "x": 1622,
+                "y": 1427
+              }
+            ]
+          ]
+        }
+      },
+      "crown": 73,
+      "source": "authored: tools/bake/page/characters/folk.js#springKeeper",
       "licence": "Barrowspire original work (procedural, no third-party assets)"
     },
     "ford_stones": {
@@ -1236996,6 +1239786,138 @@
       "source": "procedural: tools/bake/page/models/nature.js#pine",
       "licence": "Barrowspire original work (procedural, no third-party assets)"
     },
+    "veshan_dovecote": {
+      "atlas": "veshan-0",
+      "frameWidth": 135,
+      "frameHeight": 163,
+      "anchor": {
+        "x": 0.2740740740740741,
+        "y": 0.8711656441717791
+      },
+      "directions": 1,
+      "animations": {
+        "default": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 2,
+                "y": 179
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/veshan.js#dovecote",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "veshan_fountain": {
+      "atlas": "veshan-0",
+      "frameWidth": 238,
+      "frameHeight": 175,
+      "anchor": {
+        "x": 0.4957983193277311,
+        "y": 0.6457142857142857
+      },
+      "directions": 1,
+      "animations": {
+        "flow": {
+          "fps": 8,
+          "loop": true,
+          "frames": [
+            [
+              {
+                "x": 2,
+                "y": 2
+              },
+              {
+                "x": 242,
+                "y": 2
+              },
+              {
+                "x": 482,
+                "y": 2
+              },
+              {
+                "x": 722,
+                "y": 2
+              },
+              {
+                "x": 962,
+                "y": 2
+              },
+              {
+                "x": 1202,
+                "y": 2
+              },
+              {
+                "x": 1442,
+                "y": 2
+              },
+              {
+                "x": 1682,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/veshan.js#fountain",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "veshan_shaft": {
+      "atlas": "veshan-0",
+      "frameWidth": 127,
+      "frameHeight": 97,
+      "anchor": {
+        "x": 0.4566929133858268,
+        "y": 0.6907216494845361
+      },
+      "directions": 1,
+      "animations": {
+        "default": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 314,
+                "y": 179
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/veshan.js#dryShaft",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "veshan_shrine": {
+      "atlas": "veshan-0",
+      "frameWidth": 173,
+      "frameHeight": 153,
+      "anchor": {
+        "x": 0.44508670520231214,
+        "y": 0.7320261437908496
+      },
+      "directions": 1,
+      "animations": {
+        "default": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 139,
+                "y": 179
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/veshan.js#shrine",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
     "wagon_broken": {
       "atlas": "road-0",
       "frameWidth": 127,
@@ -1237960,6 +1240882,196 @@
         }
       },
       "source": "authored: tools/bake/page/models/town.js#well",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "wild_cliff": {
+      "atlas": "wilds_sandstone-0",
+      "frameWidth": 208,
+      "frameHeight": 183,
+      "anchor": {
+        "x": 0.41346153846153844,
+        "y": 0.7486338797814208
+      },
+      "directions": 1,
+      "animations": {
+        "x": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 2,
+                "y": 209
+              },
+              {
+                "x": 212,
+                "y": 209
+              },
+              {
+                "x": 422,
+                "y": 209
+              }
+            ]
+          ]
+        },
+        "y": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 632,
+                "y": 209
+              },
+              {
+                "x": 842,
+                "y": 209
+              },
+              {
+                "x": 1052,
+                "y": 209
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/desert.js#wildCliff",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "wild_crag": {
+      "atlas": "wilds_north-0",
+      "frameWidth": 131,
+      "frameHeight": 128,
+      "anchor": {
+        "x": 0.44274809160305345,
+        "y": 0.7578125
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1220,
+                "y": 2
+              },
+              {
+                "x": 1353,
+                "y": 2
+              },
+              {
+                "x": 1486,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/wilds.js#wildCrag",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "wild_hill": {
+      "atlas": "wilds_hills-0",
+      "frameWidth": 219,
+      "frameHeight": 116,
+      "anchor": {
+        "x": 0.5114155251141552,
+        "y": 0.5517241379310345
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 2,
+                "y": 2
+              },
+              {
+                "x": 223,
+                "y": 2
+              },
+              {
+                "x": 444,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/wilds.js#wildHill",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "wild_mesa": {
+      "atlas": "wilds_sandstone-0",
+      "frameWidth": 263,
+      "frameHeight": 205,
+      "anchor": {
+        "x": 0.4714828897338403,
+        "y": 0.6731707317073171
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 2,
+                "y": 2
+              },
+              {
+                "x": 267,
+                "y": 2
+              },
+              {
+                "x": 532,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/desert.js#wildMesa",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "wild_mountain": {
+      "atlas": "wilds_north-0",
+      "frameWidth": 404,
+      "frameHeight": 369,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.7235772357723578
+      },
+      "directions": 1,
+      "animations": {
+        "x": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 2,
+                "y": 2
+              },
+              {
+                "x": 408,
+                "y": 2
+              },
+              {
+                "x": 814,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/wilds.js#wildMountain",
       "licence": "Barrowspire original work (procedural, no third-party assets)"
     },
     "wildflowers": {

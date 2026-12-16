@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { FieldId } from "@/assets/types/client";
 import type { GateState } from "@/types/gameState";
-import { gateKind, gateRoads, gateSign, type GateKind } from "./fieldGates";
+import { ROAD_RUN_ON } from "@/render/world/ground";
+import { drawnGates, gateKind, gateRoads, gateSign, isHiddenGate, type GateKind } from "./fieldGates";
 
 // FS-JMQ16 §H R33, R37; D2, D16: what a field's gate says on the ground.
 
@@ -18,6 +19,32 @@ const gateTo = (destination: GateState["destination"]): GateState => ({
 describe("gateSign (FS-JMQ16 §H R33)", () => {
   it("should name a gate to a field this client does not know by nothing, never its id", () => {
     expect(gateSign("gentle_meadows", gateTo("tomb_veiled_queen" as GateState["destination"]))).toBeUndefined();
+  });
+});
+
+describe("hidden gates (FS-R1SG7 §H R38)", () => {
+  it("should hide the Sands' cleft gate to Ain Veshan and no other pair", () => {
+    expect(isHiddenGate("ashmar_sands", "ain_veshan")).toBe(true);
+    for (const [here, destination] of [
+      ["ain_veshan", "ashmar_sands"],
+      ["ashmar_sands", "wayfarers_road"],
+      ["ashmar_sands", "hub"],
+      ["wayfarers_road", "ain_veshan"],
+      ["gentle_meadows", "hub"],
+    ] as const)
+      expect(isHiddenGate(here, destination), `${here} -> ${destination}`).toBe(false);
+  });
+
+  it("should draw every gate but a hidden one: no signpost, words, ring or pool for the cleft", () => {
+    /** The Sands' gates as the server sends them, the cleft last: looked up by destination, never by place. */
+    const north = { ...gateTo("wayfarers_road"), position: { x: 3000, y: 60 } };
+    const tomb = { ...gateTo("tomb_veiled_queen" as GateState["destination"]), position: { x: 900, y: 2700 } };
+    const cleft = { ...gateTo("ain_veshan"), position: { x: 5240, y: 4140 } };
+    expect(drawnGates("ashmar_sands", [north, tomb, cleft])).toEqual([north, tomb]);
+    // the town's north gate back is not hidden, nor is any gate elsewhere
+    const back = gateTo("ashmar_sands");
+    expect(drawnGates("ain_veshan", [back])).toEqual([back]);
+    expect(drawnGates("wayfarers_road", [gateTo("ain_veshan")])).toHaveLength(1);
   });
 });
 
@@ -58,6 +85,13 @@ describe("gateRoads (FS-X2F2H §Change: A sprawling Meadows R89; FS-KSD6K §Requ
     expect(Math.min(...paths.map((p) => p.x))).toBeLessThan(0);
     expect(Math.max(...paths.map((p) => p.x + p.width))).toBeGreaterThan(MEADOWS.width);
     expect(reaches(paths, { x: MEADOWS.width / 2, y: 1300 })).toBe(false);
+  });
+
+  it("should run each road on past its edge as far as it fades into the wild ground (FS-J08ZC §B R8)", () => {
+    const paths = gateRoads("gentle_meadows", [home, east], MEADOWS);
+
+    expect(reaches(paths, { x: -ROAD_RUN_ON, y: 1300 })).toBe(true);
+    expect(reaches(paths, { x: MEADOWS.width + ROAD_RUN_ON, y: 1300 })).toBe(true);
   });
 
   it("should lay the Road's south and north roads, each through its gate and over its own edge (FS-W7RM2 §B R7)", () => {

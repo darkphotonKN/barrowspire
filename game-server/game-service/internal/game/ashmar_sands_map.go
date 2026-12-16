@@ -15,9 +15,10 @@ import (
 * It is reached only through the Road (R4): each gate lands in one change with
 * its far side, the north gate, its first, with the Road's south gate, and each
 * mastaba's door with its tomb after it: the Veiled Queen's west door, the
-* Scribe-Priest's east door, then the Nine Kings' far south door. It never
-* has a road home, so it names its reachability origin, the north gate's
-* arrival (R8).
+* Scribe-Priest's east door, then the Nine Kings' far south door. Last, the
+* cleft's gate in the far south-east, paired with Ain Veshan's north gate
+* (FS-R1SG7 §B R6). It never has a road home, so it names its reachability
+* origin, the north gate's arrival (R8).
 **/
 func AshmarSands() FieldPlace {
 	return FieldPlace{
@@ -34,6 +35,8 @@ func AshmarSands() FieldPlace {
 			ashmarSandsTombs[1].door(FieldTombScribePriest1),
 			// the far south door, paired with the Nine Kings' upper hall
 			ashmarSandsTombs[2].door(FieldTombNineKings1),
+			// the cleft's gate, paired with Ain Veshan's north gate (FS-R1SG7 §B R6)
+			{At: ashmarSandsCleftGate, Range: constants.FieldEntranceRange, Destination: FieldGateTo(FieldAinVeshan), Arrival: ashmarSandsCleftArrival},
 		},
 		Origin: ashmarSandsNorthArrival,
 
@@ -58,6 +61,15 @@ func AshmarSands() FieldPlace {
 var (
 	ashmarSandsNorthGate    = FieldPoint{X: 3000, Y: 60}
 	ashmarSandsNorthArrival = FieldPoint{X: 3000, Y: 240}
+)
+
+// The cleft's gate, at the inner end of the cleft in the far south-east, at
+// least AshmarSandsCleftTombClearance from every tomb door, and where a body
+// coming in through it from Ain Veshan is set down: in the cleft's mouth,
+// outside the gate's range (FS-R1SG7 §B R6–R8).
+var (
+	ashmarSandsCleftGate    = FieldPoint{X: 5240, Y: 4140}
+	ashmarSandsCleftArrival = FieldPoint{X: 5240, Y: 3980}
 )
 
 // ashmarSandsOasis is the oasis' centre, in the first stretch of sand south
@@ -108,8 +120,8 @@ var (
 )
 
 // ashmarSandsStamps is the Sands as placed stamps (R2, R5, R6): the open
-// sand, the lore props, the oasis with Ishra and its well-stone, and the
-// three mastabas.
+// sand, the lore props, the oasis with Ishra and its well-stone, the three
+// mastabas and the cleft on its gate (FS-R1SG7 §B R7).
 func ashmarSandsStamps() []PlacedStamp {
 	var placed []PlacedStamp
 	for _, at := range ashmarSandsDunes {
@@ -139,7 +151,7 @@ func ashmarSandsStamps() []PlacedStamp {
 	for _, tomb := range ashmarSandsTombs {
 		placed = append(placed, PlacedStamp{Stamp: StampMastaba(tomb.Stele), At: tomb.Door})
 	}
-	return placed
+	return append(placed, PlacedStamp{Stamp: StampCleft, At: ashmarSandsCleftGate})
 }
 
 // ashmarSandsLayout hands back the fixed map, laid fresh from its stamps on

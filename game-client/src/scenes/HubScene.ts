@@ -4,7 +4,7 @@ import { ActionType } from "@/assets/types/client";
 import { useGameStore } from "@/stores/gameStore";
 import { isLeader, partyPopupArrived, usePartyStore, type PartyNoticePayload, type PartyUpdatePayload } from "@/stores/partyStore";
 import { useAuthStore } from "@/stores/authStore";
-import { CANVAS_FONT, palette, rgba, shade, toCss } from "@/utils/canvasPalette";
+import { CANVAS_FONT, palette, rgba, toCss } from "@/utils/canvasPalette";
 import { socketManager } from "@/utils/class/SocketManager";
 import {
   ClientGameState,
@@ -107,13 +107,18 @@ import {
   PLACEHOLDER_STONE,
   addProp,
   addWalls,
+  addWildEdge,
   coverOf,
+  edgeKitOf,
+  planWildEdge,
   showState,
   housesFrom,
   insideHouse,
   tileHash,
+  wildFrame,
   worldSeed,
   type BuiltWalls,
+  type WildEdgePlan,
   type Cover,
   type Figure,
   type Occupant,
@@ -133,12 +138,16 @@ import {
   HUB_FENCES,
   HUB_GATE_DRESSING,
   HUB_HEARTH,
+  HUB_KEEP_OUT,
+  HUB_MEADOWS_DAYLIGHT,
   HUB_PATHS,
   HUB_SIZE,
   HUB_SPIRE_FACADE,
   HUB_STALLS,
   HUB_WASHING_LINE,
+  HUB_WILD_KEEP_CLEAR,
   HUB_WELL,
+  beyondEdgeTint,
   fenceSegments,
   type PropSpot,
 } from "@/render/world/hubKeepOut";
@@ -196,7 +205,8 @@ const HUB_ONE_SHOTS = ["queue_status", "world_handoff", "world_handoff_failed", 
 import {
   trimCrop,
 } from "@/render/world/walls";
-import { afterFrameSetUp, boundCamera, crispen, followWith, relayoutOn, viewport, zoomWorldView } from "@/render/viewport";
+import { afterFrameSetUp, boundCamera, crispen, followWith, relayoutOn, viewRect, viewport, zoomWorldView } from "@/render/viewport";
+import type { ChunkVisibility } from "@/render/world/chunks";
 import type { MinimapStage } from "@/ui/minimap";
 import { browserMinimapStore, type MinimapModeStore } from "@/ui/minimapMode";
 import type { ModeIconStage } from "@/ui/minimapModeIcon";
@@ -284,16 +294,6 @@ const GRASS: [number, number][] = [
   // (FS-S7HGK R1, R17; 2026-12-12): beside it, before it and behind it, clear of the chapel lane
   [850, 997], [925, 1030], [910, 915],
 ];
-/**
- * Daylight over the road east (FS-0XMCP R18): the ground beyond the Meadows gate is lighter, a
- * pale steady pool on the light-map where the road leaves the hub. Not amber: nothing to act on.
- */
-const MEADOWS_DAYLIGHT = { at: { x: 2120, y: 365 }, radius: 320, intensity: 0.5 } as const;
-/**
- * Trees past the edge darken toward pitch with depth (FS-0XMCP R18, "into the dark"): the tint
- * reaches its darkest, `most`, `over` world px past the edge.
- */
-const EDGE_DUSK = { over: 330, most: 0.75 } as const;
 
 /** The baked trees the hub's tree spots choose between, by a hash of the spot. */
 const TREE_SHEETS = ["tree_oak", "tree_pine", "tree_oak_autumn"];
@@ -754,6 +754,8 @@ export class HubScene extends Phaser.Scene {
   private auras?: Auras;
   /** Baked ground, when the manifest has it; otherwise the placeholder floor. */
   private groundLayer?: GroundLayer;
+  /** The wild edge's standing pieces, shown as the camera passes their chunks (FS-J08ZC §C R17). */
+  private wildChunks?: ChunkVisibility;
   /** FS-2325V §C.7: carries the player's torch, replacing the overlay pool. */
   private lightMap?: LightMap;
   /** World effects over the baked fx sheets (FS-KYPQ9 §B): the chimneys' smoke. */
@@ -906,8 +908,12 @@ export class HubScene extends Phaser.Scene {
     // hostile here, so no strike-mark.
     ensurePointerLook(this, this.art)?.base("hand");
 
-    // Baked ground with dirt paths when the manifest has it (FS-2325V §C.1), running on past
-    // the edge at the gates and fading into the dark there (FS-0XMCP R18).
+    // The wild edge past the town's edge, planned once from its kit, its gates and what already
+    // stands there: its flat pieces lie in the ground, the rest stand (FS-J08ZC §C R9–R11, R15).
+    const wild = this.planWild();
+    // Baked ground with dirt paths when the manifest has it (FS-2325V §C.1), running on past every
+    // edge over the camera's reach, darkening, the gates' aprons fading into it (FS-0XMCP R18;
+    // FS-J08ZC §B R5, R8).
     this.groundLayer = GroundLayer.available(this.art, "hub")
       ? new GroundLayer(this, this.art, {
           width: HUB_SIZE.width,
@@ -915,10 +921,14 @@ export class HubScene extends Phaser.Scene {
           kind: "hub",
           paths: PATHS.map(([x, y, width, height]) => ({ x, y, width, height })),
           aprons: HUB_APRONS,
+          runOn: true,
+          margin: CAMERA_MARGIN,
           look: this.townGround(),
+          ...(wild ? { wild: wild.flat } : {}),
         })
       : undefined;
     if (!this.groundLayer) this.drawGround();
+    this.drawWild(wild);
     this.bindInput();
     this.bindMinimapKey();
     this.bindMinimapPointer();
@@ -1335,6 +1345,9 @@ export class HubScene extends Phaser.Scene {
     this.scenery = undefined;
     this.lightMap = undefined;
     this.groundLayer = undefined;
+    // the display list took the wild edge's sprites; the next visit plans its own (FS-J08ZC §C R11)
+    this.wildChunks?.clear();
+    this.wildChunks = undefined;
     this.minimap?.destroy();
     this.minimap = undefined;
     this.minimapStage = undefined;
@@ -1401,6 +1414,45 @@ export class HubScene extends Phaser.Scene {
     this.followAuras(time);
     this.showStashChest();
     this.carryTheTorch(time, delta);
+    // the wild edge near the camera shown, the rest hidden (FS-J08ZC §C R17)
+    this.wildChunks?.update(viewRect(this.cameras.main));
+  }
+
+  /**
+   * The hub's wild edge (FS-J08ZC §C R10, R11, R14, R15): from its edge kit over the camera's reach,
+   * a corridor at each of its gates, clear of its own dressing past the edge.
+   */
+  private planWild(): WildEdgePlan | undefined {
+    const kit = edgeKitOf("hub");
+    if (!kit) return undefined;
+    const { width, height } = HUB_SIZE;
+    const { at, range } = HUB_KEEP_OUT.gates;
+    return planWildEdge({
+      width,
+      height,
+      reach: projectedBounds(width, height, CAMERA_MARGIN),
+      kit,
+      gates: at.map(({ x, y }) => ({ at: { x, y }, range })),
+      keepClear: HUB_WILD_KEEP_CLEAR,
+      seed: worldSeed("hub"),
+      frame: wildFrame(this.art),
+    });
+  }
+
+  /**
+   * The wild edge's standing pieces (FS-J08ZC §C R17–R20), in chunks over the ground's reach shown
+   * as the camera passes, and among the street's outdoor scenery that blacks out indoors (R19). A
+   * sheet with no stand-in either is named once.
+   */
+  private drawWild(plan: WildEdgePlan | undefined): void {
+    if (!plan || plan.standing.length === 0) return;
+    const { width, height } = HUB_SIZE;
+    const drawn = addWildEdge(this, this.art, plan.standing, projectedBounds(width, height, CAMERA_MARGIN));
+    this.wildChunks = drawn.chunks;
+    this.wildChunks.update(viewRect(this.cameras.main));
+    this.outdoors.push(...drawn.outdoors);
+    if (drawn.skipped.length > 0)
+      console.warn(`hub: no art for ${drawn.skipped.map((s) => `"${s}"`).join(", ")}; that wild edge is not drawn`);
   }
 
   /** The stash chest stands open while this player's stash is (FS-VPD8Y R32, v1 pick). */
@@ -2057,15 +2109,14 @@ export class HubScene extends Phaser.Scene {
    */
   private dressTheGates(dress: (spot: PropSpot) => boolean, skip: (sheet: string) => void): void {
     for (const spot of HUB_GATE_DRESSING) dress(spot);
-    // past the edge the trees go darker the deeper they stand, into the dark beyond the map
+    // past the edge the trees go darker the deeper they stand, as the wild edge does (FS-J08ZC R31)
     for (const spot of HUB_BEYOND_EDGE) {
       if (!this.art.has(spot.sheet)) {
         skip(spot.sheet);
         continue;
       }
       const { sprite } = addProp(this, this.art, spot.sheet, spot.at, { index: spot.index });
-      const past = Math.max(-spot.at.x, spot.at.x - HUB_SIZE.width, -spot.at.y, spot.at.y - HUB_SIZE.height, 0);
-      sprite.setTint(shade(BARROW_HEX.vellum, Math.min(EDGE_DUSK.most, past / EDGE_DUSK.over)));
+      sprite.setTint(beyondEdgeTint(spot.at));
       if (spot.tall) this.occluders.add([sprite]);
       this.outdoors.push({ parts: [sprite], at: spot.at });
     }
@@ -2078,18 +2129,18 @@ export class HubScene extends Phaser.Scene {
       if (light) this.addOutdoorLight(light, facade.at);
     } else skip(facade.sheet);
 
-    const day = worldToScreen(MEADOWS_DAYLIGHT.at.x, MEADOWS_DAYLIGHT.at.y);
+    const day = worldToScreen(HUB_MEADOWS_DAYLIGHT.at.x, HUB_MEADOWS_DAYLIGHT.at.y);
     this.addOutdoorLight(
       {
         x: day.x,
         y: day.y,
-        radius: MEADOWS_DAYLIGHT.radius,
+        radius: HUB_MEADOWS_DAYLIGHT.radius,
         color: BARROW_HEX.vellum,
-        intensity: MEADOWS_DAYLIGHT.intensity,
+        intensity: HUB_MEADOWS_DAYLIGHT.intensity,
         flicker: 0,
         seed: 0,
       },
-      MEADOWS_DAYLIGHT.at,
+      HUB_MEADOWS_DAYLIGHT.at,
     );
   }
 

@@ -438,6 +438,70 @@ describe("the baked manifest (public/art/manifest.json)", () => {
       });
   });
 
+  // FS-R1SG7 §J R41: Ain Veshan's props on their own scene-scoped group, each authored in code, the
+  // fountain's water a looped run of frames
+  it("carries Ain Veshan's four props on group veshan, the fountain's flow looping", () => {
+    for (const [name, fn] of [
+      ["veshan_fountain", "fountain"],
+      ["veshan_shrine", "shrine"],
+      ["veshan_shaft", "dryShaft"],
+      ["veshan_dovecote", "dovecote"],
+    ]) {
+      expect(baked.sheets[name]?.atlas, name).toMatch(/^veshan-\d+$/);
+      expect(baked.sheets[name].source, name).toBe(`authored: tools/bake/page/models/veshan.js#${fn}`);
+    }
+    const flow = baked.sheets.veshan_fountain.animations.flow;
+    expect(flow.loop).toBe(true);
+    expect(flow.fps).toBeGreaterThan(0);
+    expect(flow.frames[0].length).toBeGreaterThanOrEqual(6);
+  });
+
+  // FS-R1SG7 §J R42: the adobe hut kit, the town house's pieces re-tinted over the same geometry, so
+  // the wall cutter, planRoof and planGables lay each `adobe_` piece exactly where its timber twin goes
+  it("carries an adobe_ twin of every timber house piece on group adobe, cut as the timber set's", () => {
+    const timber = Object.keys(baked.sheets).filter((n) =>
+      /^(wall_(back|front|exterior)_\w+_[xy]|post_(back|front)|door_head_[xy]|roof_(slope|ridge|gable_[xy]))$/.test(n),
+    );
+    expect(timber).toHaveLength(30);
+    const cut = (name: string) => {
+      const s = baked.sheets[name];
+      return {
+        frameWidth: s.frameWidth,
+        frameHeight: s.frameHeight,
+        anchor: s.anchor,
+        light: s.light,
+        animations: Object.fromEntries(
+          Object.entries(s.animations as Record<string, { frames: unknown[][] }>).map(([k, a]) => [k, a.frames.map((d) => d.length)]),
+        ),
+      };
+    };
+    for (const name of timber) {
+      const twin = baked.sheets[`adobe_${name}`];
+      expect(twin?.atlas, `adobe_${name}`).toMatch(/^adobe-\d+$/);
+      expect(twin.source, `adobe_${name}`).toMatch(/^authored: tools\/bake\/page\/models\/\w+\.js#\w+$/);
+      expect(cut(`adobe_${name}`), name).toEqual(cut(name));
+    }
+  });
+
+  // FS-R1SG7 §J R43: Ain Veshan's folk on a folk page after the committed ones, so folk-0 and
+  // folk-1 keep their bytes; the robe build carries its sand palette as the plain clips
+  it("carries the robe build and Tamsa on an appended folk page, each authored in folk.js", () => {
+    for (const [name, fn] of [
+      ["folk_resident_robe", "resident"],
+      ["folk_spring_keeper", "springKeeper"],
+    ]) {
+      const sheet = baked.sheets[name];
+      expect(sheet?.atlas, name).toMatch(/^folk-\d+$/);
+      expect(["folk-0", "folk-1"], name).not.toContain(sheet.atlas);
+      expect(sheet.source, name).toBe(`authored: tools/bake/page/characters/folk.js#${fn}`);
+      expect(sheet.directions, name).toBe(8);
+    }
+    expect(Object.keys(baked.sheets.folk_resident_robe.animations).sort()).toEqual(
+      ["idle", "idle_indigo", "idle_ochre", "walk", "walk_indigo", "walk_ochre"],
+    );
+    expect(Object.keys(baked.sheets.folk_spring_keeper.animations).sort()).toEqual(["idle", "walk"]);
+  });
+
   it("has a generic fallback icon", () => {
     expect(baked.sheets.icon_generic).toBeDefined();
   });

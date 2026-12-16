@@ -15,7 +15,7 @@ import {
   type Facing8,
   type Point,
 } from "@/render/iso";
-import { addHeadSprite, artSprite, cachedArt, onDemandArt, preloadArt, registerArt } from "@/render/art/phaser";
+import { addHeadSprite, artSprite, cachedArt, onDemandArt, preloadArt, registerArt, showArt } from "@/render/art/phaser";
 import { fieldArt, type SceneGroups } from "@/render/art/sceneArt";
 import { SpecLooks, containedBodies, withOwnLook } from "@/render/art/specLooks";
 import { Auras } from "@/render/effects/aura";
@@ -36,8 +36,11 @@ import {
   addPerimeter,
   addProp,
   addWalls,
+  addWildEdge,
   castlePassage,
   doorsInLandmarks,
+  edgeKitOf,
+  fieldGroundEdge,
   fieldLook,
   forestStatics,
   castleBase,
@@ -56,6 +59,7 @@ import {
   planFenKeepOuts,
   planFenLandmarks,
   planGoldenDressing,
+  planGroundPatches,
   planKeepOutDressing,
   planPatchGrowth,
   planRoadHome,
@@ -67,12 +71,15 @@ import {
   planTombKeepOuts,
   planTreeStands,
   planVerges,
+  planWildEdge,
   showState,
   splitBuildings,
   splitCastle,
+  standInKinds,
   standSheet,
   tileHash,
   torchRadius,
+  wildFrame,
   worldSeed,
   type CastleLook,
   type FenPiece,
@@ -84,8 +91,10 @@ import {
   type Occupant,
   type WaterSurface,
   type Scenery,
+  type WildEdgePlan,
 } from "@/render/world";
-import { clearOfHuts, hutGround, hutKitOf, planHutKit, planHutStilts, type HutStilts } from "@/render/world/hutKit";
+import type { ChunkVisibility } from "@/render/world/chunks";
+import { clearOfHuts, hutGround, hutKitOf, hutLookOf, planHutKit, planHutStilts, type HutStilts } from "@/render/world/hutKit";
 import { GROUND_DEPTH } from "@/render/world/scene";
 import { CastleWalls } from "@/render/world/castleWalls";
 import { CASTLE_CELLS } from "@/render/world/castleDressing";
@@ -137,8 +146,8 @@ import type { Rect } from "@/ui/partyPanelLayout";
 import { FALLEN_LINE, FallenCountdown, fallenFrame, isFallen } from "./fieldFallen";
 import { fieldRefusalCopy } from "./fieldRefusals";
 import { gateAt, gateEdges } from "./hubGates";
-import { gateKind, gateRoads, gateSign, type GateKind } from "./fieldGates";
-import { afterFrameSetUp, boundCamera, followWith, relayoutOn, viewport, zoomWorldView } from "@/render/viewport";
+import { drawnGates, gateKind, gateRoads, gateSign, type GateKind } from "./fieldGates";
+import { afterFrameSetUp, boundCamera, followWith, relayoutOn, viewRect, viewport, zoomWorldView } from "@/render/viewport";
 import { usePartyStore } from "@/stores/partyStore";
 import { useGameStore } from "@/stores/gameStore";
 import { useQuestStore } from "@/stores/questStore";
@@ -216,6 +225,8 @@ const FIELD_SIZE: Record<FieldId, { width: number; height: number }> = {
   wayfarers_road: { width: 6400, height: 4000 },
   // constants.AshmarSandsMapWidth/Height (FS-RSRDG §A R1, R9; ashmarSands.golden.json's mapSize)
   ashmar_sands: { width: 6000, height: 4800 },
+  // constants.AinVeshanMapWidth/Height (FS-R1SG7 §A R1, §G R25; ainVeshan.golden.json's mapSize)
+  ain_veshan: { width: 3200, height: 2400 },
   // constants.GreywoldBarrensMapWidth/Height (FS-94CK3 §C R15; varnhold.golden.json's mapSize)
   greywold_barrens: { width: 5600, height: 4800 },
   // game.VarnholdFloorWidth/Height, each floor's (FS-94CK3 §F R27; varnhold.golden.json's mapSize)
@@ -349,6 +360,8 @@ export class FieldScene extends Phaser.Scene {
   private hutsDrawn = false;
   /** The keep-outs' dressing and the verges, each piece where it stands: hidden by footprint while the player is in a hut. */
   private outdoors: Scenery[] = [];
+  /** The wild edge's standing pieces, shown as the camera passes their chunks (FS-J08ZC §C R17); none indoors. */
+  private wildChunks?: ChunkVisibility;
   /** A fen's wisps, each bobbing slowly over its point, never off it (FS-T1V3G §C R23); none under reduced motion. */
   private wisps: { sprite: Phaser.GameObjects.Sprite; y: number; phase: number }[] = [];
   /** A tomb's gold glints, each twinkling on its own phase (FS-RSRDG §E R34); held still under reduced motion. */
@@ -530,9 +543,9 @@ export class FieldScene extends Phaser.Scene {
     this.art = registerArt(this, groups);
     this.looks = new SpecLooks(this.art, onDemandArt(this, this.art), containedBodies(this.views), groups);
     this.auras = new Auras(this, this.art, { reducedMotion: prefersReducedMotion() });
-    // past the map's edge, the field's flat edge tint and nothing else; the ground, laid with the
-    // first state, road and all, fades into it (FS-KSD6K §Requirements 14, 16)
-    camera.setBackgroundColor(this.look.beyond);
+    // past the map's edge, pitch: an outdoor field's ground runs on over it, and it shows only where
+    // something failed to draw; an interior's ground fades into it (FS-J08ZC §B R5, R7)
+    camera.setBackgroundColor(BARROW_HEX.pitch);
     this.mountGameplaySounds();
     this.bindInput();
 
@@ -977,6 +990,9 @@ export class FieldScene extends Phaser.Scene {
     this.followedSprite = undefined;
     this.groundDrawn = false;
     this.groundLayer = undefined;
+    // the display list took the wild edge's sprites; the next visit plans its own (FS-J08ZC §C R11)
+    this.wildChunks?.clear();
+    this.wildChunks = undefined;
     this.obstaclesDrawn = false;
     // the blackout and the silhouette go with the visit; the display list took the drawn parts
     this.huts?.view.destroy();
@@ -1053,6 +1069,8 @@ export class FieldScene extends Phaser.Scene {
     this.lightMap?.carry(self ? { x: self.sprite.x, y: self.sprite.y } : null);
     this.lightMap?.update(time);
     this.followMapOverlay();
+    // the wild edge near the camera shown, the rest hidden (FS-J08ZC §C R17)
+    this.wildChunks?.update(viewRect(this.cameras.main));
     const selfBody = self?.sprite.getByName("body") as Phaser.GameObjects.Sprite | null | undefined;
     this.castleWalls?.follow(self?.pos, delta);
     this.occluders.update(
@@ -1520,8 +1538,10 @@ export class FieldScene extends Phaser.Scene {
 
   /**
    * The field's ground in its look (§Requirements 54), with each road (home, or on to another field)
-   * running from inside its gate to the map's edge, all of it fading into the edge tint there (FS-KSD6K
-   * §Requirements 16): laid once, with the first state, which carries the gate. A field of stands
+   * running from inside its gate over the map's edge: an outdoor field's ground runs on past it over
+   * the camera's reach, darkening, its roads fading into it; an interior's fades into the pitch there
+   * (FS-J08ZC §B R5–R8; FS-KSD6K §Requirements 16): laid once, with the first state, which carries
+   * the gate. A field of stands
    * (the Fen) waits for its walls, its stands' litter laid under them (FS-3QHQZ §Requirements 25),
    * and its bog water and boardwalks over its mud (FS-T1V3G §C R20, R21). The Barrens waits for its
    * walls too, for its castle's dirt ring, and lays its grass in its ash and broken paving along its
@@ -1532,13 +1552,15 @@ export class FieldScene extends Phaser.Scene {
     this.groundDrawn = true;
     const { width, height } = this.size;
     const look = this.look.ground;
+    // an outdoor field's wild edge, planned once with the first state, which carries its gates; its
+    // flat pieces lie in the ground, the rest stand (FS-J08ZC §C R9, R11)
+    const wild = this.planWild(gates);
+    this.drawWild(wild);
     if (GroundLayer.available(this.art, "field", look)) {
       const seed = worldSeed("field");
       // a hut's walls are no stand: no litter under them (FS-6J5F3 §C R21); nor a fen's water or ruin
       const keepOuts = splitBuildings(walls).keepOuts.map(keepOutOfWall);
-      // the map's ground, road and all, fades out at its own edge into the edge tint; nothing,
-      // not even the road, runs on past it (FS-KSD6K §Requirements 16)
-      // and a field with a road golden lays its roads from it (FS-W7RM2 §F R25)
+      // a field with a road golden lays its roads from it (FS-W7RM2 §F R25)
       const roads = this.look.roads;
       // the Barrens' roads and castle ring, and its grass clear of them (FS-94CK3 §J R50, R51)
       const barrens = this.look.barrens && planBarrensGround(this.look.barrens, splitCastle(keepOuts).castle, this.size, seed);
@@ -1551,11 +1573,14 @@ export class FieldScene extends Phaser.Scene {
       const stands = fen ? planFenKeepOuts(keepOuts, fen, seed).stands : keepOuts;
       // a castle floor's rooms laid in their own floors over its halls' stone (FS-94CK3 §J R54)
       const castleFloor = this.look.castleFloor;
+      const patches = this.look.groundPatches;
       const overlay = fen
         ? planFenGround(keepOuts, fen)
         : castleFloor
           ? planRoomFloors(castleFloor.look.rooms[castleFloor.floor], seed)
-          : this.look.barrens && planBrokenPaving(this.look.barrens.roads, this.look.barrens.paving, seed);
+          : patches
+            ? planGroundPatches(patches.patches, patches.looks, seed)
+            : this.look.barrens && planBrokenPaving(this.look.barrens.roads, this.look.barrens.paving, seed);
       this.groundLayer = new GroundLayer(this, this.art, {
         width,
         height,
@@ -1564,9 +1589,11 @@ export class FieldScene extends Phaser.Scene {
         paths,
         litter: this.look.stands ? stands : (barrens?.grass ?? []),
         // a fen's bog water and boardwalks (FS-T1V3G §C R20, R21); the Barrens' broken paving (FS-94CK3 §J R51);
-        // a castle floor's rooms (FS-94CK3 §J R54)
+        // a castle floor's rooms (FS-94CK3 §J R54); Ain Veshan's paving and tilled plots (FS-R1SG7 §G R26)
         ...(overlay ? { overlay } : {}),
-        fadeEdge: true,
+        ...(wild ? { wild: wild.flat } : {}),
+        // outdoors the ground runs on over the camera's reach; indoors it fades into pitch (FS-J08ZC §B R5, R7)
+        ...fieldGroundEdge(this.field, CAMERA_MARGIN),
       });
       return;
     }
@@ -1579,6 +1606,43 @@ export class FieldScene extends Phaser.Scene {
     ground.lineStyle(4, BARROW_HEX.brass, 0.4);
     ground.strokeRect(0, 0, width, height);
     plane.surface.add(ground);
+  }
+
+  /**
+   * The field's wild edge (FS-J08ZC §C R10, R11, §D R23): planned from its edge kit over the camera's
+   * reach, each of its edge gates keeping a corridor. None for an interior, a dev room or a field with
+   * no kit.
+   */
+  private planWild(gates: readonly GateState[]): WildEdgePlan | undefined {
+    const kit = edgeKitOf(this.field);
+    if (!kit) return undefined;
+    const { width, height } = this.size;
+    return planWildEdge({
+      width,
+      height,
+      reach: projectedBounds(width, height, CAMERA_MARGIN),
+      kit,
+      gates: gates.map((gate) => ({ at: gate.position, range: gate.range })),
+      keepClear: [],
+      seed: worldSeed("field"),
+      frame: wildFrame(this.art),
+    });
+  }
+
+  /**
+   * The wild edge's standing pieces (FS-J08ZC §C R17–R20), in chunks over the ground's reach shown
+   * as the camera passes, and among the outdoor scenery that blacks out in a hut (R19). A sheet with
+   * no stand-in either is named once.
+   */
+  private drawWild(plan: WildEdgePlan | undefined): void {
+    if (!plan || plan.standing.length === 0) return;
+    const { width, height } = this.size;
+    const drawn = addWildEdge(this, this.art, plan.standing, projectedBounds(width, height, CAMERA_MARGIN));
+    this.wildChunks = drawn.chunks;
+    this.wildChunks.update(viewRect(this.cameras.main));
+    this.outdoors.push(...drawn.outdoors);
+    if (drawn.skipped.length > 0)
+      console.warn(`${this.field}: no art for ${drawn.skipped.map((s) => `"${s}"`).join(", ")}; that wild edge is not drawn`);
   }
 
   /**
@@ -1614,12 +1678,14 @@ export class FieldScene extends Phaser.Scene {
     // a castle floor's walls by kind: its partitions, its furniture and furnishing slots, and only what
     // the castle does not know left to the interior's clutter (FS-94CK3 §J R54, R55, R58)
     const interior = this.look.castleFloor && this.drawCastleFloor(walls, outside, seed);
-    const keepOuts = interior ? interior.rest : outside;
+    const has = (sheet: string) => this.art.has(sheet);
+    // a kind whose prop is not baked yet may stand in as another kind: Ain Veshan's fountain as water (FS-R1SG7 §G R26)
+    const kept = interior ? interior.rest : outside;
+    const keepOuts = this.look.dressing ? standInKinds(kept, this.look.dressing, has) : kept;
     // a road golden's crossings: a bridge or a ford, the stream's water run on under it (FS-W7RM2 §F R30)
     const crossings = this.look.roads ? planCrossings(this.look.roads, keepOuts) : { pieces: [], water: [] };
     if (this.look.dressing?.water) this.drawStillWater(keepOuts, this.look.dressing.water, crossings.water);
     if (this.look.dressing?.den) this.drawDenHollows(keepOuts, this.look.dressing.den.hollow);
-    const has = (sheet: string) => this.art.has(sheet);
     // a fen dresses its water and ruins by kind and stands its landmarks from its golden; the rest
     // are its dead stands (FS-T1V3G §C R20–R25)
     const fen = this.look.fen && planFenKeepOuts(keepOuts, this.look.fen, seed);
@@ -1638,7 +1704,7 @@ export class FieldScene extends Phaser.Scene {
             tint: stands.tint?.[tree.sheet],
           })),
         ]
-      : planKeepOutDressing(keepOuts, this.look.dressing, seed)));
+      : planKeepOutDressing(keepOuts, this.look.dressing, seed, { baked: has, still: prefersReducedMotion() })));
     pieces.push(...crossings.pieces);
     // a golden's dressing at its points by look: the Sands' dunes flat under every body (FS-RSRDG §E R32)
     if (this.look.goldenDressing) pieces.push(...planGoldenDressing(this.look.goldenDressing, seed));
@@ -1661,6 +1727,8 @@ export class FieldScene extends Phaser.Scene {
       });
       // a campfire's flame: its halo and pool on the light-map, as a torch's (FS-W7RM2 §F R28)
       if (light) this.lightMap?.add(light);
+      // a looping prop plays (Ain Veshan's fountain, FS-R1SG7 §G R26); under reduced motion the plan holds its first frame
+      if (piece.loop) showArt(sprite, this.art, piece.sheet, { animation: piece.animation });
       if (piece.tint !== undefined) sprite.setTint(piece.tint);
       if (piece.flat) sprite.setDepth(UNDERFOOT_DEPTH);
       if (piece.tall) this.occluders.add([sprite]);
@@ -1884,6 +1952,8 @@ export class FieldScene extends Phaser.Scene {
       ground: this.groundLayer,
       lightMap: this.lightMap,
       occluders: this.occluders,
+      // the field's own house look once its sheets are baked (Ain Veshan's adobe), the town's timber until then
+      look: () => hutLookOf(this.field, (sheet) => this.art.has(sheet)),
       // the field's own kit; its own sheets once baked, their stand-ins until then
       dressing: ({ house, gaps, wall }) =>
         planHutKit(house, gaps[0], wall, { kit: hutKitOf(this.field), baked: (sheet) => this.art.has(sheet) }),
@@ -2044,12 +2114,13 @@ export class FieldScene extends Phaser.Scene {
   /**
    * The field's gates, drawn once with the first state that carries them (§Requirements 54; FS-JMQ16
    * §H R33), each as its two ends make it (`gateKind`): a road, home or on to another outdoor field,
-   * or a door or stairs into and between interiors.
+   * or a door or stairs into and between interiors. A hidden gate draws nothing at all (FS-R1SG7 §H
+   * R38), though walking into it crosses as into any.
    */
   private drawGates(gates: readonly GateState[]): void {
     if (this.gatesDrawn || gates.length === 0) return;
     this.gatesDrawn = true;
-    for (const gate of gates) {
+    for (const gate of drawnGates(this.field, gates)) {
       const kind = gateKind(this.field, gate.destination);
       if (kind === "road") {
         this.drawGate(gate, gateSign(this.field, gate));

@@ -205,6 +205,7 @@ matchmaking); this service is the engine they feed. ✅
 - [x] The Greywold Barrens and Castle Varnhold → FS-94CK3
 - [x] The Ashmar Sands and its tombs → FS-RSRDG
 - [x] The Forlorn Fen → FS-T1V3G
+- [ ] Ain Veshan → FS-R1SG7
 - [ ] Dev-only test room → FS-BDRTJ
 
 ### Party

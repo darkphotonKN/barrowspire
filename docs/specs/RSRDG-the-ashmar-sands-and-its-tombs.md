@@ -995,3 +995,5 @@ TL9. **The client (owner: "the same loot popup").** A personal container is draw
 - Personal loot for any other container (field chests, sacks, drop piles stay shared).
 - Currency in a field; mailing or banking untaken personal loot.
 - New prop art: the burial urn and open sarcophagus sheets are reused.
+
+## Change: Ain Veshan → FS-R1SG7

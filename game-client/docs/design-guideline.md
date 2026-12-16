@@ -112,9 +112,23 @@ The target is Ultima Online: realistic, gritty, dark Arthurian, warm where torch
   ([ADR-0036](../../docs/adr/0036-buildings-have-an-exterior-and-an-interior.md),
   [FS-9PN7X](../../docs/specs/9PN7X-building-exteriors-and-indoor-blackout.md)). *(Replaces
   "Occlusion is cut-away, then fade" with FS-9PN7X, 2026-11-01.)*
-- **Outside the map is dark.** The corners of the screen beyond the projected diamond are a dark
-  fill, never a void or a stray background. In a field world it is that field's edge tint, which
-  the ground fades into (see "Field worlds may be daylit instead"; FS-KSD6K, 2026-10-30).
+- **Outside the map is dark.** The corners of the screen beyond the projected diamond are never a
+  void or a stray background. In an **interior world** (tomb levels, Varnhold floors, dev rooms)
+  and in every Spire run they are a dark fill, and the ground fades into it: that dark is the
+  look. An **outdoor world** (the town and every field that is not an interior world) is the
+  exception: the outside of its map is its **wild edge**. The world's own ground runs on in
+  its own tile out to the camera's limit, darkening with distance from the edge to at most about
+  35% (`WILD_DUSK`), and its roads run on past the edge and fade into it. On it stands wilderness
+  from the world's own **edge kit**: a dense thicket band at the edge that reads as impassable,
+  then country thinning out to the camera's limit. It is drawn by the client alone, nobody walks
+  into it, and nothing past the edge ever covers a player: near the south and east edges, which
+  stand in front of the map on screen, only low pieces stand. The pitch behind it shows only where
+  something failed to draw. See "Field worlds may be daylit instead"
+  ([FS-J08ZC](../../docs/specs/J08ZC-wild-edges.md),
+  [ADR-0131](../../docs/adr/0131-past-an-outdoor-worlds-edge-is-client-only-wilderness-from-its-own-kit.md)).
+  *(Edge tint replaced by the wild edge, FS-J08ZC, 2026-12-17. Was: "Outside the map is dark",
+  a dark fill that in a field world was the field's edge tint, which the ground faded into;
+  FS-KSD6K, 2026-10-30.)*
 
 ---
 
@@ -262,11 +276,15 @@ the test above, because most of those things cannot be acted on.
   and for every run in the Spire.
 - **Field worlds may be daylit instead** (FS-X2F2H; Gentle Meadows first). A field is open
   country outside the Spire: grass, sparse trees and rocks. Past a field's map edge there is no
-  horizon backdrop and no painted land: only one flat tint per field, mixed from `BARROW` tokens
-  (the Forest a deep moss-black, the Meadows a soft muted green-grey), and the ground, road
-  included, fades into it over the outermost tile so the edge reads as the map falling away into
-  the field's mood, never a hard seam. *(Horizon replaced by the edge tint, FS-KSD6K,
-  2026-10-30.)* Its daylight may be as warm as a cozy meadow or as
+  horizon backdrop and no flat tint: the field's own ground, and any road, run on into its own
+  wilderness, the **wild edge** planted from the field's **edge kit** (copses and hedgerows round
+  the Meadows, dead trees and black pools in the Fen, dunes and sandstone mesas in the Sands, a
+  mountain wall north of the Barrens), darkening with distance but never falling away into dark
+  (see "Outside the map is dark";
+  [ADR-0131](../../docs/adr/0131-past-an-outdoor-worlds-edge-is-client-only-wilderness-from-its-own-kit.md)).
+  *(Horizon replaced by the edge tint, FS-KSD6K, 2026-10-30. Edge tint replaced by the wild edge,
+  FS-J08ZC, 2026-12-17: the flat tint per field and the ground's fade into it are gone.)* Its
+  daylight may be as warm as a cozy meadow or as
   dim as an overcast wood, but never bright high-fantasy: the ground is mixed from `BARROW`
   tokens like every other surface, never neon, and shading is still baked into the art first. A
   meadow's ground may be lit clearly daylit, since its markers wear the field outline (see "The

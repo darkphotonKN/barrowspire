@@ -3,8 +3,23 @@ import type { Rect } from "@/render/iso/projection";
 import type { WallState } from "@/types/gameState";
 import { doorGaps } from "./buildingLooks";
 import { housesFrom } from "./houses";
-import { DOOR_LANE_DEPTH, FEN_HUT_KIT, HUT_KIT, STILT_WATER_REACH, clearOfHuts, hutGround, hutKitOf, planHutKit, planHutStilts } from "./hutKit";
-import { ROOF_EAVE } from "./roofs";
+import {
+  DOOR_LANE_DEPTH,
+  FEN_HUT_KIT,
+  HUT_KIT,
+  STILT_WATER_REACH,
+  VESHAN_HUT_KIT,
+  clearOfHuts,
+  doorSide,
+  hutGround,
+  hutKitOf,
+  hutLookOf,
+  planHutKit,
+  planHutStilts,
+  type DoorSide,
+} from "./hutKit";
+import { ROOF_EAVE, planGables, planRoof } from "./roofs";
+import { planWalls } from "./walls";
 
 const wall = (x: number, y: number, width: number, height: number, house_id = "hut"): WallState => ({
   entity_id: `${x},${y},${width},${height}`,
@@ -14,15 +29,29 @@ const wall = (x: number, y: number, width: number, height: number, house_id = "h
   height,
 });
 
-/** The hub's cut of a building, walls 20 thick, its 80-wide door gap centred in the south or east face. */
-function hut(x: number, y: number, w: number, h: number, face: "s" | "e" = "s"): WallState[] {
-  const walls = [wall(x, y, w, 20), wall(x, y, 20, h)];
-  if (face === "s") {
+/** The hub's cut of a building, walls 20 thick, its 80-wide door gap centred in its door face (hub_map.go `outerWalls`). */
+function hut(x: number, y: number, w: number, h: number, face: DoorSide = "s"): WallState[] {
+  const [north, south] = [wall(x, y, w, 20), wall(x, y + h - 20, w, 20)];
+  const [west, east] = [wall(x, y, 20, h), wall(x + w - 20, y, 20, h)];
+  // the door face's wall cut in two either side of its gap
+  const across = (at: number) => {
     const gap = x + (w - 80) / 2;
-    return [...walls, wall(x + w - 20, y, 20, h), wall(x, y + h - 20, gap - x, 20), wall(gap + 80, y + h - 20, x + w - gap - 80, 20)];
+    return [wall(x, at, gap - x, 20), wall(gap + 80, at, x + w - gap - 80, 20)];
+  };
+  const along = (at: number) => {
+    const gap = y + (h - 80) / 2;
+    return [wall(at, y, 20, gap - y), wall(at, gap + 80, 20, y + h - gap - 80)];
+  };
+  switch (face) {
+    case "s":
+      return [north, west, east, ...across(y + h - 20)];
+    case "e":
+      return [north, west, south, ...along(x + w - 20)];
+    case "n":
+      return [west, east, south, ...across(y)];
+    case "w":
+      return [north, east, south, ...along(x)];
   }
-  const gap = y + (h - 80) / 2;
-  return [...walls, wall(x, y + h - 20, w, 20), wall(x + w - 20, y, 20, gap - y), wall(x + w - 20, gap + 80, 20, y + h - gap - 80)];
 }
 
 const inside = (a: Rect, b: Rect) => a.x >= b.x && a.y >= b.y && a.x + a.width <= b.x + b.width && a.y + a.height <= b.y + b.height;
@@ -114,6 +143,37 @@ describe("planHutKit (FS-6J5F3 §C R23)", () => {
       expect(overlaps(rect, lane), `${spot.sheet} out of the walk in`).toBe(false);
     }
   });
+
+  // FS-R1SG7 §G R33: Ain Veshan's huts face the plaza, so their doors stand in every face
+  it.each<DoorSide>(["s", "e", "n", "w"])(
+    "should lay Ain Veshan's kit, a rug, a pot and a stool, clear of the walk in and the middle, for a door in the %s face",
+    (face) => {
+      const walls = hut(880, 760, 240, 240, face);
+      const [house] = housesFrom(walls);
+      const [door] = doorGaps(walls);
+      const room = { x: house.x + 20, y: house.y + 20, width: house.width - 40, height: house.height - 40 };
+      const middle = { x: room.x + room.width / 2, y: room.y + room.height / 2 };
+      // the door gap carried DOOR_LANE_DEPTH into the room, from whichever face it stands in
+      const { x, y } = door.position;
+      const lane = {
+        s: { x, y: y - DOOR_LANE_DEPTH, width: door.width, height: DOOR_LANE_DEPTH },
+        n: { x, y: y + door.height, width: door.width, height: DOOR_LANE_DEPTH },
+        e: { x: x - DOOR_LANE_DEPTH, y, width: DOOR_LANE_DEPTH, height: door.height },
+        w: { x: x + door.width, y, width: DOOR_LANE_DEPTH, height: door.height },
+      }[face];
+      expect(doorSide(house, door)).toBe(face);
+
+      const kit = planHutKit(house, door, 20, { kit: VESHAN_HUT_KIT });
+
+      expect(kit.map((s) => s.sheet).sort()).toEqual(["barrel", "rug", "stool"]);
+      for (const spot of kit) {
+        const rect = { x: spot.at.x - spot.size[0] / 2, y: spot.at.y - spot.size[1] / 2, width: spot.size[0], height: spot.size[1] };
+        expect(inside(rect, room), `${spot.sheet} in the room`).toBe(true);
+        expect(clearOfHuts(middle, [rect]), `${spot.sheet} off the middle`).toBe(true);
+        expect(overlaps(rect, lane), `${spot.sheet} out of the walk in`).toBe(false);
+      }
+    },
+  );
 });
 
 describe("hutKitOf (FS-6J5F3 §C R23, FS-T1V3G §C R26)", () => {
@@ -121,6 +181,38 @@ describe("hutKitOf (FS-6J5F3 §C R23, FS-T1V3G §C R26)", () => {
     expect(hutKitOf("forlorn_fen")).toBe(FEN_HUT_KIT);
     expect(hutKitOf("gentle_meadows")).toBe(HUT_KIT);
     expect(hutKitOf("wayfarers_road")).toBe(HUT_KIT);
+    expect(hutKitOf("ain_veshan")).toBe(VESHAN_HUT_KIT);
+  });
+});
+
+// FS-R1SG7 §G R33: a field's huts may name their house look; Ain Veshan's are adobe
+describe("hutLookOf (FS-R1SG7 §G R33)", () => {
+  const walls = hut(880, 760, 240, 240, "w");
+  const [house] = housesFrom(walls);
+  const sheetsOf = (look: NonNullable<ReturnType<typeof hutLookOf>>) => {
+    const { pieces, posts } = planWalls(walls, 7, look.sheets);
+    return [...pieces, ...posts, ...planRoof(house, look.roof.prefix), ...planGables(house, 20, look.roof.prefix)].map((p) => p.sheet);
+  };
+
+  it("should plan Ain Veshan's huts' walls and roof from the adobe sheets, with no chimney, once they are baked", () => {
+    const look = hutLookOf("ain_veshan", () => true);
+
+    expect(look).toBeDefined();
+    expect(look!.roof.chimney).toBe(false);
+    const sheets = sheetsOf(look!);
+    expect(sheets.length).toBeGreaterThan(0);
+    for (const sheet of sheets) expect(sheet).toMatch(/^adobe_/);
+  });
+
+  it("should leave Ain Veshan's huts in the town's timber look while any adobe wall or roof sheet is missing", () => {
+    expect(hutLookOf("ain_veshan", () => false)).toBeUndefined();
+    expect(hutLookOf("ain_veshan", (sheet) => !sheet.startsWith("adobe_roof_"))).toBeUndefined();
+    expect(hutLookOf("ain_veshan", (sheet) => !sheet.startsWith("adobe_wall_"))).toBeUndefined();
+  });
+
+  it("should name no look for a field whose huts are the town's timber", () => {
+    expect(hutLookOf("gentle_meadows", () => true)).toBeUndefined();
+    expect(hutLookOf("forlorn_fen", () => true)).toBeUndefined();
   });
 });
 

@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import type { Point, Rect } from "@/render/iso";
-import { BARRENS_LOOK, INTERIOR_WORLD_LOOK, MEADOWS_LOOK, SANDS_LOOK, WAYFARERS_LOOK } from "./fieldLook";
+import { AIN_VESHAN_LOOK, BARRENS_LOOK, INTERIOR_WORLD_LOOK, MEADOWS_LOOK, SANDS_LOOK, WAYFARERS_LOOK } from "./fieldLook";
 import {
   ROAD_HALF_WIDTH,
   planDenHollows,
@@ -8,9 +8,11 @@ import {
   planRoadHome,
   planStillWater,
   planWaterTiles,
+  standInKinds,
   waterJoins,
   type FieldPiece,
   type KeepOut,
+  type PropArt,
 } from "./fieldDressing";
 import { FOREST_GATE, FOREST_SIZE } from "./forest.fixture";
 import { planGround } from "./ground";
@@ -37,9 +39,15 @@ const inside = (p: Point, r: Rect) =>
   p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height;
 
 const SEED = 0x4649_4531;
-const plan = () => planKeepOutDressing(MEADOWS_KEEP_OUTS, MEADOWS_LOOK.dressing, SEED);
+/** Everything baked, and moving: the art a plan reads its props by, said outright. */
+const ALL_BAKED: PropArt = { baked: () => true, still: false };
+const plan = () => planKeepOutDressing(MEADOWS_KEEP_OUTS, MEADOWS_LOOK.dressing, SEED, ALL_BAKED);
 
 describe("planKeepOutDressing (FS-X2F2H §Requirements 52, 54)", () => {
+  it("should take the art it reads props by from every caller, never a default that skips stand-ins and reduced motion", () => {
+    expectTypeOf(planKeepOutDressing).parameter(3).toEqualTypeOf<PropArt>();
+  });
+
   it("should stand a tree cluster or a rock on every keep-out", () => {
     const pieces = plan();
     for (const keepOut of MEADOWS_KEEP_OUTS)
@@ -78,7 +86,7 @@ describe("planKeepOutDressing (FS-X2F2H §Requirements 52, 54)", () => {
 
   it("should plant a different keep-out differently", () => {
     const [a, b] = [MEADOWS_KEEP_OUTS[0], { ...MEADOWS_KEEP_OUTS[0], x: 1000 }].map((r) =>
-      planKeepOutDressing([r], MEADOWS_LOOK.dressing, SEED).map((p) => ({
+      planKeepOutDressing([r], MEADOWS_LOOK.dressing, SEED, ALL_BAKED).map((p) => ({
         x: p.at.x - r.x,
         y: p.at.y,
       })),
@@ -87,11 +95,11 @@ describe("planKeepOutDressing (FS-X2F2H §Requirements 52, 54)", () => {
   });
 
   it("should draw nothing for no keep-outs", () => {
-    expect(planKeepOutDressing([], MEADOWS_LOOK.dressing, SEED)).toEqual([]);
+    expect(planKeepOutDressing([], MEADOWS_LOOK.dressing, SEED, ALL_BAKED)).toEqual([]);
   });
 
   it("should stand low clutter where a grove's trees would go, none of it fading over a player (an interior world)", () => {
-    const pieces = planKeepOutDressing(MEADOWS_KEEP_OUTS, INTERIOR_WORLD_LOOK.dressing, SEED);
+    const pieces = planKeepOutDressing(MEADOWS_KEEP_OUTS, INTERIOR_WORLD_LOOK.dressing, SEED, ALL_BAKED);
     const clutter = new Set<string>(INTERIOR_WORLD_LOOK.dressing.clutter);
     expect(pieces.filter((p) => inside(p.at, MEADOWS_KEEP_OUTS[0]) && clutter.has(p.sheet)).length).toBeGreaterThanOrEqual(2);
     expect(pieces.some((p) => p.tall)).toBe(false);
@@ -105,7 +113,7 @@ describe("planKeepOutDressing by kind (FS-X2F2H §Change: A sprawling Meadows R7
   /** A den's overhang as the server lays it (StampWolfDen at the first den site), its mouth to the south. */
   const DEN: KeepOut = { x: 620, y: 280, width: 160, height: 90, dressing: "den" };
   const look = MEADOWS_LOOK.dressing;
-  const on = (r: Rect, pieces = planKeepOutDressing([r], look, SEED)) =>
+  const on = (r: Rect, pieces = planKeepOutDressing([r], look, SEED, ALL_BAKED)) =>
     pieces.filter((p) => inside(p.at, r));
 
   it("should fringe still water with reeds and rim stones, never a tree on it", () => {
@@ -147,23 +155,23 @@ describe("planKeepOutDressing by kind (FS-X2F2H §Change: A sprawling Meadows R7
   });
 
   it("should stand every kinded piece on its keep-out, never on open ground", () => {
-    const pieces = planKeepOutDressing([POND, HEDGE, DEN], look, SEED);
+    const pieces = planKeepOutDressing([POND, HEDGE, DEN], look, SEED, ALL_BAKED);
     for (const p of pieces) expect([POND, HEDGE, DEN].some((r) => inside(p.at, r)), p.sheet).toBe(true);
   });
 
   it("should dress a keep-out of an unknown kind, or one its look has no dressing for, by the size rule", () => {
     const grove = MEADOWS_KEEP_OUTS[0];
-    const bySize = planKeepOutDressing([grove], look, SEED);
-    expect(planKeepOutDressing([{ ...grove, dressing: "lava" }], look, SEED)).toEqual(bySize);
+    const bySize = planKeepOutDressing([grove], look, SEED, ALL_BAKED);
+    expect(planKeepOutDressing([{ ...grove, dressing: "lava" }], look, SEED, ALL_BAKED)).toEqual(bySize);
     const { water: _water, hedge: _hedge, den: _den, ...plain } = look;
-    expect(planKeepOutDressing([{ ...grove, dressing: "water" }], plain, SEED)).toEqual(bySize);
-    expect(planKeepOutDressing([{ ...grove, dressing: "den" }], plain, SEED)).toEqual(bySize);
-    expect(planKeepOutDressing([{ ...grove, dressing: "" }], look, SEED)).toEqual(bySize);
+    expect(planKeepOutDressing([{ ...grove, dressing: "water" }], plain, SEED, ALL_BAKED)).toEqual(bySize);
+    expect(planKeepOutDressing([{ ...grove, dressing: "den" }], plain, SEED, ALL_BAKED)).toEqual(bySize);
+    expect(planKeepOutDressing([{ ...grove, dressing: "" }], look, SEED, ALL_BAKED)).toEqual(bySize);
   });
 
   it("should plant the same kinded dressing on every client", () => {
-    expect(planKeepOutDressing([POND, HEDGE, DEN], look, SEED)).toEqual(
-      planKeepOutDressing([POND, HEDGE, DEN], look, SEED),
+    expect(planKeepOutDressing([POND, HEDGE, DEN], look, SEED, ALL_BAKED)).toEqual(
+      planKeepOutDressing([POND, HEDGE, DEN], look, SEED, ALL_BAKED),
     );
   });
 
@@ -186,7 +194,7 @@ describe("planKeepOutDressing: the Barrens' keep-outs by kind (FS-94CK3 §J R52)
   const RUIN_ALONG_X: KeepOut = { x: 490, y: 1640, width: 120, height: 30, dressing: "ruin" };
   const STATUE: KeepOut = { x: 2500, y: 650, width: 60, height: 60, dressing: "statue" };
   const look = BARRENS_LOOK.dressing;
-  const on = (r: Rect) => planKeepOutDressing([r], look, SEED).filter((p) => inside(p.at, r));
+  const on = (r: Rect) => planKeepOutDressing([r], look, SEED, ALL_BAKED).filter((p) => inside(p.at, r));
   const middle = (r: Rect) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
 
   it("should stand a crumbled wall along a ruin's long side, a piece a tile, a pier at each end", () => {
@@ -209,18 +217,18 @@ describe("planKeepOutDressing: the Barrens' keep-outs by kind (FS-94CK3 §J R52)
   // the coordinator's ruling (2026-12-06): one server `statue` kind, its look the field's
   it("should draw a kind by the field's own look, so the same `statue` reads as each field has it", () => {
     const buried = { ...look, props: { statue: { sheet: "statue_half_buried", tall: false } } };
-    expect(planKeepOutDressing([STATUE], buried, SEED).map((p) => p.sheet)).toEqual(["statue_half_buried"]);
+    expect(planKeepOutDressing([STATUE], buried, SEED, ALL_BAKED).map((p) => p.sheet)).toEqual(["statue_half_buried"]);
     // a look with no prop for the kind dresses it by size, as before
-    expect(planKeepOutDressing([STATUE], MEADOWS_LOOK.dressing, SEED)).toEqual(
-      planKeepOutDressing([{ ...STATUE, dressing: undefined }], MEADOWS_LOOK.dressing, SEED),
+    expect(planKeepOutDressing([STATUE], MEADOWS_LOOK.dressing, SEED, ALL_BAKED)).toEqual(
+      planKeepOutDressing([{ ...STATUE, dressing: undefined }], MEADOWS_LOOK.dressing, SEED, ALL_BAKED),
     );
   });
 
   it("should stand a grove as dead trees and a small keep-out as rocks", () => {
-    const grove = planKeepOutDressing([MEADOWS_KEEP_OUTS[0]], look, SEED);
+    const grove = planKeepOutDressing([MEADOWS_KEEP_OUTS[0]], look, SEED, ALL_BAKED);
     expect(grove.filter((p) => p.tall).every((p) => ["tree_dead", "tree_dead_snag"].includes(p.sheet))).toBe(true);
     expect(grove.filter((p) => p.tall).length).toBeGreaterThanOrEqual(2);
-    expect(planKeepOutDressing([MEADOWS_KEEP_OUTS[4]], look, SEED).every((p) => p.sheet === "rock")).toBe(true);
+    expect(planKeepOutDressing([MEADOWS_KEEP_OUTS[4]], look, SEED, ALL_BAKED).every((p) => p.sheet === "rock")).toBe(true);
   });
 });
 
@@ -229,10 +237,10 @@ describe("planKeepOutDressing: the Sands' keep-outs by kind (FS-RSRDG §E R32)",
   const OUTCROP: KeepOut = { x: 480, y: 460, width: 80, height: 50, dressing: "outcrop" };
   const OASIS: KeepOut = { x: 2830, y: 2900, width: 340, height: 200, dressing: "water" };
   const look = SANDS_LOOK.dressing;
-  const sheets = (r: KeepOut) => planKeepOutDressing([r], look, SEED).map((p) => p.sheet);
+  const sheets = (r: KeepOut) => planKeepOutDressing([r], look, SEED, ALL_BAKED).map((p) => p.sheet);
 
   it("should stand an outcrop as a group of sandstone outcrops on its keep-out, low", () => {
-    const pieces = planKeepOutDressing([OUTCROP], look, SEED);
+    const pieces = planKeepOutDressing([OUTCROP], look, SEED, ALL_BAKED);
     expect(pieces.length).toBeGreaterThanOrEqual(1);
     expect(pieces.every((p) => p.sheet === "desert_outcrop" && !p.tall && inside(p.at, OUTCROP))).toBe(true);
   });
@@ -248,9 +256,90 @@ describe("planKeepOutDressing: the Sands' keep-outs by kind (FS-RSRDG §E R32)",
 
   it("should lay the oasis as still water with reeds at its edge, nothing standing in it", () => {
     expect(planStillWater([OASIS])).toHaveLength(1);
-    const pieces = planKeepOutDressing([OASIS], look, SEED);
+    const pieces = planKeepOutDressing([OASIS], look, SEED, ALL_BAKED);
     expect(pieces.length).toBeGreaterThan(0);
     expect(pieces.every((p) => p.sheet === "desert_reeds" && !p.tall)).toBe(true);
+  });
+});
+
+describe("planKeepOutDressing: the Sands' cleft cliffs (FS-R1SG7 §H R35)", () => {
+  /** `StampCleft` laid on the cleft gate (5240, 4140): two flanks running north to south and a back. */
+  const WEST_FLANK: KeepOut = { x: 4940, y: 3940, width: 200, height: 360, dressing: "cliff" };
+  const EAST_FLANK: KeepOut = { x: 5340, y: 3940, width: 200, height: 360, dressing: "cliff" };
+  const BACK: KeepOut = { x: 5140, y: 4240, width: 200, height: 60, dressing: "cliff" };
+  const look = SANDS_LOOK.dressing;
+  const baked = (sheet: string) => sheet === "wild_cliff";
+
+  it("should lay each cliff as a joining run of wild_cliff along its long side, standing tall, its face by that axis", () => {
+    for (const [rect, axis] of [[WEST_FLANK, "y"], [EAST_FLANK, "y"], [BACK, "x"]] as const) {
+      const pieces = planKeepOutDressing([rect], look, SEED, { baked, still: false });
+      const long = axis === "x" ? rect.width : rect.height;
+      // a length every 80 world px at most, so the run never breaks between its pieces
+      expect(pieces.length).toBeGreaterThanOrEqual(long / 80);
+      expect(pieces.every((p) => p.sheet === "wild_cliff" && p.animation === axis && p.tall && inside(p.at, rect))).toBe(true);
+      const along = pieces.map((p) => (axis === "x" ? p.at.x : p.at.y)).sort((a, b) => a - b);
+      for (let i = 1; i < along.length; i++) expect(along[i] - along[i - 1]).toBeLessThanOrEqual(80);
+      expect(new Set(pieces.map((p) => (axis === "x" ? p.at.y : p.at.x))).size).toBe(1);
+    }
+  });
+
+  it("should vary the run's lengths among the bake's joining variants, the same on every client", () => {
+    const run = () => planKeepOutDressing([WEST_FLANK, EAST_FLANK, BACK], look, SEED, { baked, still: false });
+    expect(new Set(run().map((p) => p.index % 3)).size).toBeGreaterThan(1);
+    expect(run()).toEqual(run());
+  });
+
+  it("should stand desert_outcrop along the run in its place until wild_cliff is baked", () => {
+    const pieces = planKeepOutDressing([WEST_FLANK, BACK], look, SEED, { baked: () => false, still: false });
+    expect(pieces.length).toBeGreaterThanOrEqual(5 + 3);
+    expect(pieces.every((p) => p.sheet === "desert_outcrop" && p.animation === undefined && p.tall)).toBe(true);
+  });
+});
+
+describe("planKeepOutDressing: Ain Veshan's keep-outs by kind (FS-R1SG7 §G R26)", () => {
+  /** One of each of the town's kinds, as `ain_veshan_map.go` lays them: a fixture only. */
+  const FOUNTAIN: KeepOut = { x: 1500, y: 1100, width: 200, height: 200, dressing: "fountain" };
+  const KINDS: KeepOut[] = [
+    FOUNTAIN,
+    { x: 1300, y: 950, width: 60, height: 60, dressing: "shrine" },
+    { x: 1800, y: 950, width: 60, height: 60, dressing: "shaft" },
+    { x: 1900, y: 1300, width: 60, height: 60, dressing: "dovecote" },
+    { x: 900, y: 600, width: 40, height: 40, dressing: "palm" },
+    { x: 400, y: 400, width: 40, height: 40, dressing: "sandstorm" },
+  ];
+  const look = AIN_VESHAN_LOOK.dressing;
+  const all = () => true;
+  const none = () => false;
+
+  it("should stand each kind as its own sheet once baked, the fountain playing its flow, an unknown kind as sandstone", () => {
+    const pieces = planKeepOutDressing(standInKinds(KINDS, look, all), look, SEED, { baked: all, still: false });
+    expect(pieces.map((p) => p.sheet)).toEqual(["veshan_fountain", "veshan_shrine", "veshan_shaft", "veshan_dovecote", "desert_palm", "desert_outcrop"]);
+    expect(pieces[0]).toMatchObject({ animation: "flow", index: 0, loop: true, at: { x: 1600, y: 1200 } });
+    expect(pieces.slice(1).every((p) => p.loop === undefined)).toBe(true);
+    expect(planStillWater(standInKinds(KINDS, look, all))).toEqual([]);
+  });
+
+  it("should draw each in its stand-in until its sheet is baked: the fountain as water filling its rect", () => {
+    const kept = standInKinds(KINDS, look, none);
+    expect(kept[0]).toEqual({ ...FOUNTAIN, dressing: "water" });
+    expect(planStillWater(kept)).toHaveLength(1);
+    const pieces = planKeepOutDressing(kept, look, SEED, { baked: none, still: false });
+    const standing = pieces.filter((p) => p.sheet !== "desert_reeds");
+    expect(standing.map((p) => p.sheet)).toEqual(["desert_stele", "desert_well_stone", "desert_obelisk", "desert_palm", "desert_outcrop"]);
+    expect(pieces.every((p) => p.loop === undefined && p.animation === undefined)).toBe(true);
+    // the reeds stand at the fountain's water, none of it in the plain kinds' rects
+    expect(pieces.filter((p) => p.sheet === "desert_reeds").every((p) => inside(p.at, FOUNTAIN))).toBe(true);
+  });
+
+  it("should show the fountain's flow at its first frame, never playing it, under reduced motion", () => {
+    const [fountain] = planKeepOutDressing([FOUNTAIN], look, SEED, { baked: all, still: true });
+    expect(fountain).toMatchObject({ sheet: "veshan_fountain", animation: "flow", index: 0 });
+    expect(fountain.loop).toBeUndefined();
+  });
+
+  it("should leave every other field's keep-outs as their kinds, whatever is baked", () => {
+    const statue: KeepOut = { x: 0, y: 0, width: 100, height: 100, dressing: "statue" };
+    expect(standInKinds([statue], SANDS_LOOK.dressing, none)).toEqual([statue]);
   });
 });
 
@@ -269,7 +358,7 @@ describe("planKeepOutDressing: the Road's camps (FS-W7RM2 §F R28, R30)", () => 
 
   it("should draw a camp_fire as the campfire on its middle, lit as a torch is, never fading over a player", () => {
     const [fire] = camp(FIRE);
-    const piece = planKeepOutDressing([fire], look, SEED).find((p) => p.sheet === "campfire");
+    const piece = planKeepOutDressing([fire], look, SEED, ALL_BAKED).find((p) => p.sheet === "campfire");
     expect(piece).toMatchObject({ at: middle(fire), tall: false });
     expect(piece?.light?.flicker).toBeGreaterThan(0);
   });
@@ -278,11 +367,11 @@ describe("planKeepOutDressing: the Road's camps (FS-W7RM2 §F R28, R30)", () => 
     const variants = new Set<string | undefined>();
     for (let i = 0; i < 12; i++) {
       const tent = camp({ x: 900 + 377 * i, y: 700 + 211 * i })[1];
-      const pieces = planKeepOutDressing([tent], look, SEED);
+      const pieces = planKeepOutDressing([tent], look, SEED, ALL_BAKED);
       expect(pieces).toHaveLength(1);
       expect(pieces[0]).toMatchObject({ sheet: "tent", at: middle(tent), tall: false });
       expect(["canvas", "hide"]).toContain(pieces[0].animation);
-      expect(planKeepOutDressing([tent], look, SEED)[0].animation).toBe(pieces[0].animation);
+      expect(planKeepOutDressing([tent], look, SEED, ALL_BAKED)[0].animation).toBe(pieces[0].animation);
       variants.add(pieces[0].animation);
     }
     expect(variants).toEqual(new Set(["canvas", "hide"]));
@@ -292,7 +381,7 @@ describe("planKeepOutDressing: the Road's camps (FS-W7RM2 §F R28, R30)", () => 
     for (let i = 0; i < 12; i++) {
       const at = { x: 1200 + 331 * i, y: 900 + 173 * i };
       const keepOuts = camp(at);
-      const round = extras(planKeepOutDressing(keepOuts, look, SEED));
+      const round = extras(planKeepOutDressing(keepOuts, look, SEED, ALL_BAKED));
       const crates = round.filter((p) => p.sheet !== "bedroll");
       expect(round.filter((p) => p.sheet === "bedroll")).toHaveLength(1);
       expect(crates.length).toBeGreaterThanOrEqual(1);
@@ -307,12 +396,12 @@ describe("planKeepOutDressing: the Road's camps (FS-W7RM2 §F R28, R30)", () => 
 
   it("should lay a camp's crates and bedroll the same on every client and every arrival of its walls, and each camp differently", () => {
     const keepOuts = camp(FIRE);
-    const first = extras(planKeepOutDressing(keepOuts, look, SEED));
-    expect(extras(planKeepOutDressing(keepOuts, look, SEED))).toEqual(first);
+    const first = extras(planKeepOutDressing(keepOuts, look, SEED, ALL_BAKED));
+    expect(extras(planKeepOutDressing(keepOuts, look, SEED, ALL_BAKED))).toEqual(first);
     // a second arrival, its walls sent in another order
-    expect(extras(planKeepOutDressing([...keepOuts].reverse(), look, SEED))).toEqual(first);
+    expect(extras(planKeepOutDressing([...keepOuts].reverse(), look, SEED, ALL_BAKED))).toEqual(first);
     const shape = (at: Point) =>
-      JSON.stringify(extras(planKeepOutDressing(camp(at), look, SEED)).map((p) => [p.sheet, p.at.x - at.x, p.at.y - at.y]));
+      JSON.stringify(extras(planKeepOutDressing(camp(at), look, SEED, ALL_BAKED)).map((p) => [p.sheet, p.at.x - at.x, p.at.y - at.y]));
     const shapes = new Set([0, 1, 2, 3, 4, 5].map((i) => shape({ x: 1000 + 613 * i, y: 800 + 257 * i })));
     expect(shapes.size).toBeGreaterThan(1);
   });
@@ -365,7 +454,7 @@ describe("a stream of water keep-outs (FS-W7RM2 §F R26)", () => {
   });
 
   it("should line only the stream's banks with reeds and stones, none across a join", () => {
-    const pieces = planKeepOutDressing(STREAM, look, SEED);
+    const pieces = planKeepOutDressing(STREAM, look, SEED, ALL_BAKED);
     const middle = RUN[1];
     const own = pieces.filter((p) => inside(p.at, middle));
     expect(own.length).toBeGreaterThan(0);
@@ -379,8 +468,8 @@ describe("a stream of water keep-outs (FS-W7RM2 §F R26)", () => {
 
   it("should leave a lone pond's fringe as it was", () => {
     const pond: KeepOut = { x: 1700, y: 1800, width: 360, height: 220, dressing: "water" };
-    expect(planKeepOutDressing([pond, RUN[0]], look, SEED).filter((p) => inside(p.at, pond))).toEqual(
-      planKeepOutDressing([pond], look, SEED),
+    expect(planKeepOutDressing([pond, RUN[0]], look, SEED, ALL_BAKED).filter((p) => inside(p.at, pond))).toEqual(
+      planKeepOutDressing([pond], look, SEED, ALL_BAKED),
     );
   });
 

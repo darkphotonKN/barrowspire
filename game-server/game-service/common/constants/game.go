@@ -526,6 +526,11 @@ const GreywoldBarrensMapHeight float64 = 4800
 const AshmarSandsMapWidth float64 = 6000
 const AshmarSandsMapHeight float64 = 4800
 
+// Ain Veshan is the oasis town in a hollow off the Ashmar Sands' far
+// south-east. FS-R1SG7 §A R2.
+const AinVeshanMapWidth float64 = 3200
+const AinVeshanMapHeight float64 = 2400
+
 // Every level of the Ashmar Sands' three tombs is an interior world of one
 // size. FS-RSRDG §B R10.
 const TombMapWidth float64 = 1800

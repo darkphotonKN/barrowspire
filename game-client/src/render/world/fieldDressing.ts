@@ -19,7 +19,7 @@ import {
   type Point,
   type Rect,
 } from "@/render/iso/projection";
-import { tileHash, type GroundPiece } from "./ground";
+import { ROAD_RUN_ON, tileHash, type GroundPiece } from "./ground";
 
 /**
  * The baked sheets a field dresses its keep-outs with, chosen between by hash. A larger keep-out
@@ -48,8 +48,11 @@ export type FieldDressingLook = {
    * Keep-outs that stand one prop on their middle, by dressing kind (FS-94CK3 §J R52): a ruined
    * watchtower, a statue, a cairn. The sheet is the field's, so one server kind reads as each field
    * has it (the Barrens' toppled statue, the Sands' half-buried one); `tall` ones fade over a player.
+   * A prop may play one of its sheet's animations, looped (`loop`: Ain Veshan's fountain, FS-R1SG7
+   * §G R26), and may name what it draws as until its sheet is baked (`standIn`): another sheet, or
+   * another kind the look dresses (the fountain as `water`).
    */
-  props?: Readonly<Record<string, { sheet: string; tall: boolean }>>;
+  props?: Readonly<Record<string, PropLook>>;
   /**
    * A crumbled wall (a `ruin` keep-out, R52): wall pieces `{stem}_{x|y}` a tile apart along its long
    * side, their variants by hash, and a pier at each end.
@@ -81,6 +84,28 @@ export type FieldDressingLook = {
 );
 
 /**
+ * The prop a keep-out's kind is dressed as (FS-94CK3 §J R52; FS-R1SG7 §G R26): one piece standing
+ * on its middle, or, with `run`, a run of lengths laid along its long side.
+ */
+export interface PropLook {
+  sheet: string;
+  tall: boolean;
+  /**
+   * The sheet's animation it plays, looped; shown at its first frame under reduced motion. Ignored
+   * on a `run` prop, whose lengths each play the animation named for their axis instead.
+   */
+  loop?: string;
+  /** What it draws as until `sheet` is baked: another sheet, or the keep-out dressed as another kind. */
+  standIn?: { sheet: string } | { kind: string };
+  /**
+   * Laid as a run along the keep-out's long side rather than one on its middle (the Sands' cleft
+   * cliffs, FS-R1SG7 §H R35): a length at most every `pitch` world px, each the sheet's animation
+   * named for that axis (`x` along world x, `y` along world y), its joining variant by hash.
+   */
+  run?: { pitch: number };
+}
+
+/**
  * A keep-out as the server sends it: its rect and, where it names one, its dressing kind (the
  * wall's optional `dressing`, FS-X2F2H §Change: A sprawling Meadows R73).
  */
@@ -96,6 +121,8 @@ export interface FieldPiece {
   tall: boolean;
   /** The sheet's animation, where it is not the sheet's one (a tent's variant). */
   animation?: string;
+  /** Plays `animation` on a loop rather than holding its frame (Ain Veshan's fountain, FS-R1SG7 §G R26). */
+  loop?: true;
   /** A light the piece casts that its sheet does not declare (the campfire's flame, FS-W7RM2 §F R28). */
   light?: ArtLight;
 }
@@ -265,16 +292,25 @@ function planDen(rect: Rect, den: NonNullable<FieldDressingLook["den"]>, seed: n
 }
 
 /**
+ * A keep-out's long side (a tie goes to x): the axis it runs along, its length, and the point `d`
+ * world px along it from its start, on the keep-out's centre line.
+ */
+function alongLongSide(rect: Rect): { axis: "x" | "y"; long: number; along: (d: number) => Point } {
+  const axis = rect.width >= rect.height ? "x" : "y";
+  const long = axis === "x" ? rect.width : rect.height;
+  const along = (d: number): Point =>
+    axis === "x" ? { x: rect.x + d, y: rect.y + rect.height / 2 } : { x: rect.x + rect.width / 2, y: rect.y + d };
+  return { axis, long, along };
+}
+
+/**
  * A crumbled wall (FS-94CK3 §J R52): a wall piece a tile apart along the keep-out's long side on its
  * centre line, each its variant by hash (tall, mid, low, breach), and a pier at each end; all tall
  * enough to fade over a player behind them.
  */
 function planCrumbledWall(rect: Rect, ruin: NonNullable<FieldDressingLook["ruin"]>, seed: number): FieldPiece[] {
-  const axis = rect.width >= rect.height ? "x" : "y";
-  const long = axis === "x" ? rect.width : rect.height;
+  const { axis, long, along } = alongLongSide(rect);
   const count = Math.max(1, Math.round(long / T));
-  const along = (d: number): Point =>
-    axis === "x" ? { x: rect.x + d, y: rect.y + rect.height / 2 } : { x: rect.x + rect.width / 2, y: rect.y + d };
   const pieces: FieldPiece[] = [];
   for (let i = 0; i < count; i++) {
     const at = along(((i + 0.5) * long) / count);
@@ -491,11 +527,65 @@ export function planWaterTiles(surfaces: readonly WaterSurface[], sheet: string,
   return pieces;
 }
 
+/** What the art has baked, and whether the player asked for less motion: how a prop is drawn. */
+export interface PropArt {
+  baked: (sheet: string) => boolean;
+  /** Reduced motion: a looping prop holds its first frame. */
+  still: boolean;
+}
+
+/** The prop the look stands on `kind`, where it names one. */
+const propOf = (look: FieldDressingLook, kind: string | undefined): PropLook | undefined =>
+  kind !== undefined && look.props && Object.hasOwn(look.props, kind) ? look.props[kind] : undefined;
+
+/**
+ * Each keep-out whose kind's prop is not yet baked and stands in as another kind, as that kind:
+ * Ain Veshan's fountain as `water` (FS-R1SG7 §G R26), so its still water and its reeds are laid as
+ * any pool's. Every other keep-out as it came.
+ */
+export function standInKinds(keepOuts: readonly KeepOut[], look: FieldDressingLook, baked: (sheet: string) => boolean): KeepOut[] {
+  return keepOuts.map((k) => {
+    const prop = propOf(look, k.dressing);
+    return prop?.standIn && "kind" in prop.standIn && !baked(prop.sheet) ? { ...k, dressing: prop.standIn.kind } : k;
+  });
+}
+
+/**
+ * A kind's prop on `at` (R52): its own sheet once baked, playing its loop unless the player asked
+ * for less motion (then at the loop's first frame); until baked, its stand-in sheet where it names
+ * one, else its own, which the scene leaves undrawn.
+ */
+function propPiece(prop: PropLook, at: Point, art: PropArt): FieldPiece {
+  if (!art.baked(prop.sheet) && prop.standIn && "sheet" in prop.standIn) return { sheet: prop.standIn.sheet, index: 0, at, tall: prop.tall };
+  const piece: FieldPiece = { sheet: prop.sheet, index: 0, at, tall: prop.tall };
+  if (prop.loop === undefined) return piece;
+  return art.still ? { ...piece, animation: prop.loop } : { ...piece, animation: prop.loop, loop: true };
+}
+
+/**
+ * A kind's prop laid as a run (R35): lengths spread evenly along the keep-out's long side on its
+ * centre line, none further apart than the run's pitch, so the run never breaks; each the animation
+ * for that axis and a variant by hash once baked, its stand-in sheet in the same places until then.
+ */
+function propRun(rect: Rect, prop: PropLook, pitch: number, art: PropArt, seed: number): FieldPiece[] {
+  const { axis, long, along } = alongLongSide(rect);
+  const count = Math.max(1, Math.ceil(long / pitch));
+  const baked = art.baked(prop.sheet);
+  const sheet = !baked && prop.standIn && "sheet" in prop.standIn ? prop.standIn.sheet : prop.sheet;
+  return Array.from({ length: count }, (_, i) => {
+    const at = along(((i + 0.5) * long) / count);
+    const h = tileHash(Math.round(at.x), Math.round(at.y), seed + 19);
+    const piece: FieldPiece = { sheet, index: h >>> 4, at, tall: prop.tall };
+    return baked ? { ...piece, animation: axis } : piece;
+  });
+}
+
 /**
  * The dressing on each keep-out, by its kind first (R74): still water, a hedgerow, a wolf den, a
  * crumbled wall, a camp's fire or tent (FS-W7RM2 §F R28), or the one prop the look stands on its kind
- * (a watchtower, a statue, a cairn; FS-94CK3 §J R52), where the keep-out names one and the field's
- * look dresses it. Otherwise by size: a small one is a rock outcrop of one to three stones; a larger
+ * (a watchtower, a statue, a cairn; FS-94CK3 §J R52) or lays along it (the Sands' cliffs, FS-R1SG7 §H
+ * R35), where the keep-out names one and the field's look dresses it, drawn as `art` has it baked
+ * ({@link propPiece}, {@link propRun}). Otherwise by size: a small one is a rock outcrop of one to three stones; a larger
  * one is a grove of two to four trees (or as many low pieces, which never fade over a player) with a
  * bush at its foot. Every piece's foot lies inside its keep-out, so nothing stands on ground the
  * server lets anyone walk, save a camp's bedroll and crates, which lie low round its fire.
@@ -504,6 +594,7 @@ export function planKeepOutDressing(
   keepOuts: readonly KeepOut[],
   look: FieldDressingLook,
   seed: number,
+  art: PropArt,
 ): FieldPiece[] {
   const pieces: FieldPiece[] = [];
   const joins = waterJoins(keepOuts);
@@ -528,9 +619,9 @@ export function planKeepOutDressing(
       pieces.push(...planCamp(rect, look.camp, keepOuts, seed));
       continue;
     }
-    const prop = rect.dressing !== undefined && look.props && Object.hasOwn(look.props, rect.dressing) ? look.props[rect.dressing] : undefined;
+    const prop = propOf(look, rect.dressing);
     if (prop) {
-      pieces.push({ sheet: prop.sheet, index: 0, at: middle(rect), tall: prop.tall });
+      pieces.push(...(prop.run ? propRun(rect, prop, prop.run.pitch, art, seed) : [propPiece(prop, middle(rect), art)]));
       continue;
     }
     const area = rect.width * rect.height;
@@ -584,11 +675,12 @@ const T = WORLD_PX_PER_TILE;
 /** Half the road's width, world px: one tile of dirt, edged by the grass-to-dirt blend. */
 export const ROAD_HALF_WIDTH = T / 2;
 /**
- * How far the road runs on into the field past the gate, and over the edge out of it, so the edge
- * row reads as dirt, never a blend; nothing past the edge is drawn.
+ * How far the road runs on into the field past the gate, and over the edge out of it: in an outdoor
+ * world on into the wild ground as far as it fades there (FS-J08ZC §B R8), and an interior's edge
+ * row reads as dirt, never a blend, the ground's fade taking the rest.
  */
 const ROAD_IN = 160;
-const ROAD_OUT = 4 * T;
+const ROAD_OUT = ROAD_RUN_ON;
 /** Where the signpost stands from the gate: further in, and to one side of the road. */
 const SIGNPOST_IN = 90;
 const SIGNPOST_ASIDE = 60;
@@ -619,8 +711,8 @@ export interface RoadHome {
 
 /**
  * The road from the field's entrance gate back toward the hub: dirt from inside the gate, through
- * it, to the edge the gate stands on. There the ground, road and all, fades into the edge tint,
- * and nothing is drawn past the edge (FS-KSD6K §Requirements 16). The signpost stands beside the
+ * it, over the edge the gate stands on and on past it, fading into the wild ground there in an
+ * outdoor world (FS-J08ZC §B R8). The signpost stands beside the
  * road inside the gate's reach, mirroring the hub's own signpost at the field's gate. Without the
  * field's size the gate is taken to stand on the west edge, as the Meadows' does.
  */

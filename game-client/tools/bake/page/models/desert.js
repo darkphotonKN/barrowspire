@@ -1,7 +1,9 @@
 // The Ashmar Sands' desert kit (FS-RSRDG §F R39): the mastaba with its sunken doorway, the obelisk,
 // the half-buried statue of a king, the carved stele (and its squat well-stone), the palm, reeds,
 // dry scrub, and the low walk-over dune mound and dune ripple; and two re-tints, not new models,
-// the sandstone outcrop (the baked `rock`) and the bleached bones (`bonePile`).
+// the sandstone outcrop (the baked `rock`) and the bleached bones (`bonePile`). And the wild
+// edge's two big pieces of the same sandstone (FS-J08ZC §E R27): the bedded mesa and the cliff
+// that joins its neighbours into a run.
 //
 // Authored in code (ADR-0020, ADR-0021) on the same camera, key light and scale as every world
 // sheet: one three.js unit is one tile edge, +x is world +x, +z is world +y (screen bottom-left), +y
@@ -10,7 +12,7 @@
 // never amber (which means interactable). Nothing here casts a light.
 
 import * as THREE from "three";
-import { fbm, rng, smoothstep, vnoise } from "../noise.js";
+import { fbm, fbm3, rng, smoothstep, vnoise } from "../noise.js";
 import { color, mix, shade } from "../palette.js";
 import { leafTexture, materials, mkCanvas, canvasTexture, pixelTexture, plain, textured, TONE } from "../materials.js";
 import { part, rod, scaled, V3 } from "./util.js";
@@ -421,8 +423,17 @@ export function sandMound(w, d, h, seed, { lean = 0.35, rough = 0.06 } = {}) {
   g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
-  // the slope's light baked in (guideline: shading first, before any light-map): a face turned to
-  // the key light lifts, the lee darkens, so a low mound still reads as a mound from above
+  slopeLit(g);
+  return new THREE.Mesh(g, D.sandShaded);
+}
+
+/**
+ * The slope's light baked into a sand surface's vertex colours (guideline: shading first, before
+ * any light-map): a face turned to the key light lifts, the lee darkens, so a low mound still
+ * reads as a mound from above. `g` has its normals; the sand's `sandShaded` material reads the
+ * colours.
+ */
+function slopeLit(g) {
   const n = g.attributes.normal;
   const L = new THREE.Vector3(...KEY_LIGHT).normalize();
   const cols = new Float32Array(n.count * 3);
@@ -432,7 +443,6 @@ export function sandMound(w, d, h, seed, { lean = 0.35, rough = 0.06 } = {}) {
     cols.set([v, v, v * 0.97], i * 3);
   }
   g.setAttribute("color", new THREE.BufferAttribute(cols, 3));
-  return new THREE.Mesh(g, D.sandShaded);
 }
 
 /** A dune mound, low and walk-over (FS-RSRDG §A R9): a long soft hump of sand, never a wall. */
@@ -830,4 +840,460 @@ export function scrub(seed = 1) {
   for (const p of leaves)
     if (R() > 0.45) g.add(part(new THREE.PlaneGeometry(0.15, 0.15), D.scrubLeaf, { x: p.x, y: p.y, z: p.z, rx: R() * 3, ry: R() * 3 }));
   return g;
+}
+
+// ── FS-J08ZC §E R27 (I-J08ZC-1): the wild edge's sandstone ───────────────────────
+
+/**
+ * The bedded sandstone's texture: `px` texture px a tile edge, `w` tile edges across (it tiles
+ * across, so a run of cliffs carries its beds over every join) and `h` up.
+ */
+const BEDS = { px: 64, w: 2, h: 4 };
+
+/**
+ * Bedded sandstone, the mesa's and the cliff's face: horizontal beds of the sandstone's own tones,
+ * each with a dark parting under it, the harder beds paler; joints down each bed, desert varnish
+ * streaking down, and the foot scoured pale. Tiles across (every noise on a period).
+ */
+function bedsTexture(seed) {
+  const R = rng(seed);
+  const beds = [];
+  for (let y = 0; y < BEDS.h; ) {
+    const t = 0.07 + R() * 0.2;
+    beds.push({ y0: y, y1: y + t, tone: R(), hard: R() > 0.68 });
+    y += t;
+  }
+  const W = BEDS.px * BEDS.w;
+  const H = BEDS.px * BEDS.h;
+  const VARNISH = mix("barrowBrown", "barrowDeep", 0.3);
+  return pixelTexture(W, H, (x, py) => {
+    const u = x / BEDS.px;
+    const h = (H - 1 - py) / BEDS.px;
+    // the beds wave a little along the face
+    const hw = h + (fbm(u * 2, h * 0.5, seed + 1, 3, 4) - 0.5) * 0.1;
+    const k = beds.findIndex((b) => hw < b.y1);
+    const bed = beds[k < 0 ? beds.length - 1 : k];
+    let c = mix(SANDSTONE.lo, SANDSTONE.hi, 0.15 + 0.7 * bed.tone);
+    if (bed.hard) c = mix(c, BLEACHED, 0.25);
+    let v = 0.84 + 0.28 * fbm(u * 8, h * 8, seed + 2, 3, 16);
+    if (hw - bed.y0 < 0.018) v *= 0.72;
+    // the joints: near-vertical cracks, each bed's its own, so they break at the partings
+    if (Math.abs(vnoise(u * 4, hw * 0.35, seed + 3 + k, 8) - 0.5) < 0.012) v *= 0.62;
+    c = mix(c, VARNISH, 0.32 * smoothstep(0.58, 0.75, fbm(u * 10, h * 0.5, seed + 4, 2, 20)));
+    c = mix(c, SANDSTONE.damp, 0.3 * smoothstep(0.6, 0, h));
+    return shade(c, v);
+  });
+}
+
+/** The tops of the beds, bleached stone under a dusting of drifted sand. Tiles both ways. */
+function capTexture(seed) {
+  return pixelTexture(128, 128, (x, y) => {
+    const m = fbm(x / 16, y / 16, seed, 4, 8);
+    const sand = smoothstep(0.42, 0.66, fbm(x / 32, y / 32, seed + 1, 3, 4));
+    const c = mix(mix(SANDSTONE.mid, BLEACHED, 0.45), SAND, 0.6 * sand);
+    const grit = vnoise(x / 2, y / 2, seed + 2, 64) > 0.84 ? 0.84 : 1;
+    return shade(c, (0.86 + 0.24 * m) * grit);
+  });
+}
+
+let WILD = null;
+
+/**
+ * The wild sandstone's materials, built once per bake; double-sided, so a cut end never shows
+ * through. Always after the kit's own (`desertMaterials`): where a face meets the talus or a block
+ * at one depth, the renderer breaks the tie by material id, so a bake of this group alone and one
+ * of the whole catalogue must make them in one order.
+ */
+function wildMaterials() {
+  if (WILD) return WILD;
+  desertMaterials();
+  WILD = {
+    beds: textured(bedsTexture(6301), { rough: 0.95, bump: 1.2, side: THREE.DoubleSide }),
+    cap: textured(capTexture(6311), { rough: 0.95, bump: 0.8, side: THREE.DoubleSide }),
+  };
+  return WILD;
+}
+
+/**
+ * Collects one mesh's vertices and its triangles in two material groups, 0 the bedded faces and 1
+ * the tops (`wildMaterials`). A quad `a b c d` runs along its lower edge, then back along its upper.
+ */
+function meshBuilder() {
+  const pos = [];
+  const uv = [];
+  const groups = [[], []];
+  return {
+    v(x, y, z, u, w) {
+      pos.push(x, y, z);
+      uv.push(u, w);
+      return pos.length / 3 - 1;
+    },
+    tri(k, a, b, c) {
+      groups[k].push(a, b, c);
+    },
+    quad(k, a, b, c, d) {
+      groups[k].push(a, b, c, a, c, d);
+    },
+    mesh() {
+      const W = wildMaterials();
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex([...groups[0], ...groups[1]]);
+      g.addGroup(0, groups[0].length, 0);
+      g.addGroup(groups[0].length, groups[1].length, 1);
+      g.computeVertexNormals();
+      return new THREE.Mesh(g, [W.beds, W.cap]);
+    },
+  };
+}
+
+/**
+ * A wall of bedded sandstone stood along `path`, bed on bed (`beds`, foot first: `{ y0, y1 }`, and
+ * for a stepped mass `scale` and `at`, the bed's outline drawn to that scale about `at`). A path
+ * point is `{ x, z, nx, nz, u }`: where it stands, its outward normal, and the texture's u there; the
+ * path runs with its outside on its left as seen from above, so each face looks out. `off(p, y,
+ * bed, t)` is how far the face stands out (or, negative, in) from the path at height `y`, `t` up its
+ * bed. Each bed is its own band of faces, so the step from one to the next is a crisp ledge, its
+ * top in the tops' material. Returns each bed's top row of vertices (positions), the last the top's.
+ */
+function beddedWalls(B, path, beds, off) {
+  const ROWS = 4;
+  const at = (p, bed, o, y) => {
+    const s = bed.scale ?? 1;
+    const [cx, cz] = bed.at ?? [0, 0];
+    return [cx + p.x * s + p.nx * o, y, cz + p.z * s + p.nz * o];
+  };
+  const tops = [];
+  let below = null;
+  for (const bed of beds) {
+    const rows = [];
+    for (let r = 0; r <= ROWS; r++) {
+      const t = r / ROWS;
+      const y = bed.y0 + (bed.y1 - bed.y0) * t;
+      rows.push(path.map((p) => at(p, bed, off(p, y, bed, t), y)));
+    }
+    // the ledge from the bed below's top to this bed's foot
+    if (below) {
+      const a = below.map(([x, y, z]) => B.v(x, y, z, x / BEDS.w, z / BEDS.w));
+      const b = rows[0].map(([x, y, z]) => B.v(x, y, z, x / BEDS.w, z / BEDS.w));
+      for (let i = 0; i + 1 < path.length; i++) B.quad(1, a[i], a[i + 1], b[i + 1], b[i]);
+    }
+    const idx = rows.map((row) => row.map(([x, y, z], i) => B.v(x, y, z, path[i].u, y / BEDS.h)));
+    for (let r = 0; r + 1 < idx.length; r++)
+      for (let i = 0; i + 1 < path.length; i++) B.quad(0, idx[r][i], idx[r][i + 1], idx[r + 1][i + 1], idx[r + 1][i]);
+    below = rows[ROWS];
+    tops.push(rows);
+  }
+  return tops;
+}
+
+/**
+ * A skirt of drifted sand and scree at a wall's foot, along `foot` (each `{ x, z, nx, nz }`, as
+ * `beddedWalls`' path): `profile` the rows out from the foot, `[out, high]` each, raised by
+ * `lift(p, k)`. Lit by its slope, as the dunes are.
+ */
+function talus(foot, profile, lift) {
+  const pos = [];
+  const uv = [];
+  const idx = [];
+  for (const [k, [out, high]] of profile.entries())
+    for (const p of foot) {
+      const x = p.x + p.nx * out;
+      const z = p.z + p.nz * out;
+      pos.push(x, Math.max(0, high + lift(p, k)), z);
+      uv.push(x * 0.9, z * 0.9);
+    }
+  const n = foot.length;
+  for (let k = 0; k + 1 < profile.length; k++)
+    for (let i = 0; i + 1 < n; i++) {
+      const a = k * n + i;
+      const b = (k + 1) * n + i;
+      idx.push(a, b + 1, a + 1, a, b, b + 1);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  slopeLit(g);
+  return new THREE.Mesh(g, desertMaterials().sandShaded);
+}
+
+/** A few fallen blocks of the bedded stone, `at` each `[x, z, size]`, half sunk in the sand. */
+function fallenBlocks(g, at, seed) {
+  const D = desertMaterials();
+  const R = rng(seed);
+  for (const [x, z, s] of at) {
+    const w = s * (0.8 + R() * 0.5);
+    const h = s * (0.45 + R() * 0.3);
+    g.add(part(roughBox(w, h, s * (0.7 + R() * 0.4), seed + Math.round(x * 31 + z * 17), 0.14), R() > 0.5 ? D.stone : D.stoneLight, { x, y: h * 0.32, z, ry: R() * Math.PI, rz: (R() - 0.5) * 0.4 }));
+  }
+}
+
+/** The mesa's measures by variant: its footprint's half-widths and its height, in tile edges. */
+const MESA = [
+  { rx: 1.7, rz: 1.45, h: 2.1 },
+  { rx: 1.45, rz: 1.8, h: 2.5 },
+  // a butte on its bench: the lower beds broad, the upper stood back on them
+  { rx: 1.9, rz: 1.65, h: 2.4, bench: 0.85 },
+];
+
+/**
+ * The sandstone mesa (FS-J08ZC §E R27): a flat-topped mass of bedded sandstone some three or four
+ * tiles across, bed on bed, each harder bed standing proud of the softer under it and a pale
+ * caprock over all; its sides cut by gullies, its foot lost in a skirt of drifted sand and fallen
+ * blocks, its top bleached and dusted with sand, a tuft of scrub clinging there. Sun-bleached, as
+ * the south is (ADR-0116). Three variants (`MESA`): a broad mesa, a taller narrower one, and a
+ * butte stood back on its own bench. It stands in the wild band only, far from any player.
+ */
+export function wildMesa(seed = 1) {
+  const R = rng(6400 + seed * 13);
+  const { rx, rz, h: H, bench } = MESA[(seed - 1) % MESA.length];
+  const g = new THREE.Group();
+
+  // the outline: an ellipse worn ragged, a few lobes and bays
+  const waves = [2, 3, 4, 5, 7].map((k) => ({ k, a: (0.16 / k) * (0.5 + R()), p: R() * Math.PI * 2 }));
+  const N = 96;
+  const pts = [];
+  for (let i = 0; i <= N; i++) {
+    // clockwise seen from above, so the faces look out
+    const th = (-2 * Math.PI * i) / N;
+    const r = 1 + waves.reduce((acc, w) => acc + w.a * Math.sin(w.k * th + w.p), 0);
+    pts.push({ th, x: rx * r * Math.cos(th), z: rz * r * Math.sin(th) });
+  }
+  let L = 0;
+  for (let i = 0; i < N; i++) {
+    const a = pts[i];
+    const b = pts[i + 1];
+    a.s = L;
+    L += Math.hypot(b.x - a.x, b.z - a.z);
+  }
+  pts[N].s = L;
+  const turns = Math.max(1, Math.round(L / BEDS.w));
+  const path = pts.map((p, i) => {
+    const a = pts[i === 0 ? N - 1 : i - 1];
+    const b = pts[i === N ? 1 : i + 1];
+    const tx = b.x - a.x;
+    const tz = b.z - a.z;
+    const l = Math.hypot(tx, tz);
+    return { ...p, nx: -tz / l, nz: tx / l, u: (p.s / L) * turns };
+  });
+
+  // the beds, foot first: soft beds worn back under the hard, the caprock proud over all
+  const beds = [];
+  let y = 0;
+  let inset = 0;
+  const CAP = 0.22;
+  while (y < H - CAP - 0.15) {
+    let t = Math.min(0.28 + R() * 0.32, H - CAP - y);
+    // no bed crosses the bench: the one that would, or would leave a sliver under it, ends there
+    if (bench && y < bench && bench - (y + t) < 0.2) t = bench - y;
+    const hard = R() > 0.6;
+    inset += hard ? 0.02 : 0.05 + R() * 0.05;
+    const up = bench && y >= bench - 0.01;
+    beds.push({ y0: y, y1: y + t, hard, inset, ...(up ? { scale: 0.52, at: [-0.32, -0.26] } : {}) });
+    y += t;
+  }
+  const capAt = beds[beds.length - 1];
+  beds.push({ y0: y, y1: H, hard: true, inset: inset - 0.07, cap: true, ...(capAt.scale ? { scale: capAt.scale, at: capAt.at } : {}) });
+
+  const gullies = Array.from({ length: 4 + Math.floor(R() * 3) }, () => ({ a: R() * Math.PI * 2, w: 0.06 + R() * 0.08, d: 0.12 + R() * 0.16 }));
+  // the angle between two bearings, 0 to π
+  const ang = (a, b) => Math.abs((((a - b) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI);
+  const off = (p, yy, bed, t) => {
+    let o = -bed.inset + (bed.hard ? 0.03 : -0.08 * Math.sin(Math.PI * t));
+    o += (fbm3(p.x * 1.6, yy * 1.4, p.z * 1.6, seed * 7 + 3) - 0.5) * 0.22;
+    for (const gl of gullies) o -= gl.d * Math.exp(-((ang(p.th, gl.a) / gl.w) ** 2)) * (0.3 + (0.7 * yy) / H);
+    return o;
+  };
+  const B = meshBuilder();
+  const tops = beddedWalls(B, path, beds, off);
+
+  // the top: a fan over the caprock, bleached and dusted with sand
+  const top = tops[tops.length - 1][4];
+  const [cx, cz] = capAt.at ?? [0, 0];
+  const c = B.v(cx, H + 0.03, cz, cx / BEDS.w, cz / BEDS.w);
+  const ring = top.map(([x, yy, z]) => B.v(x, yy, z, x / BEDS.w, z / BEDS.w));
+  for (let i = 0; i + 1 < ring.length; i++) B.tri(1, c, ring[i], ring[i + 1]);
+  g.add(B.mesh());
+
+  // the skirt of sand and scree round the foot, deeper on the lee
+  const foot = path.map((p) => {
+    const o = off(p, 0, beds[0], 0);
+    return { ...p, x: p.x + p.nx * o, z: p.z + p.nz * o };
+  });
+  g.add(
+    talus(
+      foot,
+      [
+        [-0.08, 0.4],
+        [0.16, 0.24],
+        [0.36, 0.09],
+        [0.6, 0],
+      ],
+      (p, k) => (k < 3 ? (fbm3(p.x * 1.5, k, p.z * 1.5, seed * 5 + 1) - 0.45) * 0.3 * (1 - k / 3) : 0),
+    ),
+  );
+  // fallen blocks at the foot, most on the faces the viewer sees
+  const blocks = [];
+  for (let i = 0; i < 5; i++) {
+    // an angle on the faces turned to the viewer (+x, +z), as the path's index (it runs clockwise)
+    const a = -Math.PI / 4 + R() * Math.PI;
+    const p = path[Math.round(((((-a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI)) * N) % N];
+    blocks.push([p.x + p.nx * (0.35 + R() * 0.4), p.z + p.nz * (0.35 + R() * 0.4), 0.22 + R() * 0.22]);
+  }
+  fallenBlocks(g, blocks, seed * 11 + 5);
+
+  // on the top (and on the butte's bench): drifted sand, a stone, a tuft of scrub
+  const s = capAt.scale ?? 1;
+  for (let i = 0; i < 2; i++) {
+    const x = cx + (R() - 0.5) * 0.9 * rx * s;
+    const z = cz + (R() - 0.5) * 0.9 * rz * s;
+    const d = sandMound((0.7 + R() * 0.4) * s, (0.5 + R() * 0.3) * s, 0.1, seed * 17 + i, { lean: 0.4 });
+    // sunk a hair, so its rim lies under the top and never fights it for a pixel
+    d.position.set(x, H - 0.01, z);
+    g.add(d);
+  }
+  const tuft = scaled(scrub(640 + seed), 0.8);
+  tuft.position.set(cx + (R() - 0.5) * rx * s * 0.6, H, cz + (R() - 0.5) * rz * s * 0.6);
+  g.add(tuft);
+  const stone = scaled(outcrop(20 + seed), 0.55);
+  stone.position.set(cx + (R() - 0.2) * rx * s * 0.5, H, cz + (R() - 0.2) * rz * s * 0.5);
+  g.add(stone);
+  if (bench) {
+    // the bench's front, where the butte stands back: scree, a stone, a drift
+    for (const [u, v] of [
+      [0.55, 0.45],
+      [0.2, 0.72],
+      [0.7, -0.05],
+    ]) {
+      const d = sandMound(0.6, 0.45, 0.14, seed * 23 + Math.round(u * 10), { lean: 0.3 });
+      d.position.set(u * rx * 0.9, bench - 0.01, v * rz * 0.9);
+      g.add(d);
+    }
+    const o = scaled(outcrop(31), 0.7);
+    o.position.set(0.45 * rx, bench, 0.3 * rz);
+    g.add(o);
+  }
+  return g;
+}
+
+/**
+ * The cliff's measures, in tile edges: `span` along its run (a run lays one every `span`), `depth`
+ * across it and `h` high. Its beds are fixed, foot first (`h` their sum, `off` how far each stands
+ * out from the face), and its noise falls to nothing at its two ends, so any variant joins any
+ * other, bed to bed.
+ */
+export const WILD_CLIFF = {
+  span: 2,
+  depth: 1.6,
+  h: 2.6,
+  beds: [
+    { t: 0.5, off: 0, hard: false },
+    { t: 0.45, off: -0.1, hard: true },
+    { t: 0.4, off: -0.05, hard: false },
+    { t: 0.55, off: -0.16, hard: true },
+    { t: 0.4, off: -0.09, hard: false },
+    { t: 0.3, off: 0.03, hard: true },
+  ],
+};
+
+/**
+ * The sandstone cliff (FS-J08ZC §E R27): a two-tile length of bedded sandstone cliff, its face
+ * stepped bed on bed and leaning back, cut by a gully or two, sand drifted at its foot and a stone
+ * and a tuft of scrub on its top. It joins its neighbours side by side into a run (Ain Veshan's
+ * ring): its beds, its height, its talus and its texture are the same at both ends of every
+ * variant. `axis` is the way the run goes: `x` along world x with the face toward +y (the screen's
+ * lower left), `y` along world y with the face toward +x (the lower right).
+ */
+export function wildCliff(seed = 1, axis = "x") {
+  const { span: S, depth: Dp, h: H } = WILD_CLIFF;
+  const R = rng(6500 + seed * 13);
+  const g = new THREE.Group();
+  // how much of each piece's own noise shows: none at its ends, where it meets its neighbours
+  const ease = (x) => smoothstep(0, 0.4, S / 2 - Math.abs(x));
+
+  const N = 40;
+  const path = Array.from({ length: N + 1 }, (_, i) => {
+    const x = -S / 2 + (S * i) / N;
+    return { x, z: Dp / 2, nx: 0, nz: 1, u: (x + S / 2) / BEDS.w };
+  });
+  const beds = [];
+  let y0 = 0;
+  for (const b of WILD_CLIFF.beds) {
+    beds.push({ y0, y1: y0 + b.t, off: b.off, hard: b.hard });
+    y0 += b.t;
+  }
+  const gullies = Array.from({ length: 1 + Math.floor(R() * 2) }, () => ({ x: (R() - 0.5) * 1.1, w: 0.08 + R() * 0.08, d: 0.14 + R() * 0.14 }));
+  const off = (p, y, bed, t) => {
+    const o = bed.off - 0.14 * (y / H) + (bed.hard ? 0.02 : -0.06 * Math.sin(Math.PI * t));
+    let n = (fbm3(p.x * 1.8, y * 1.4, 0.5, seed * 7 + 5) - 0.5) * 0.24;
+    for (const gl of gullies) n -= gl.d * Math.exp(-(((p.x - gl.x) / gl.w) ** 2)) * (0.3 + (0.7 * y) / H);
+    return o + ease(p.x) * n;
+  };
+  const B = meshBuilder();
+  const tops = beddedWalls(B, path, beds, off);
+
+  // the top: from the caprock's edge back to the cliff's back, dusted with sand
+  const edge = tops[tops.length - 1][4];
+  const topY = (x, k) => H + ease(x) * (fbm(x * 2 + 3, k, seed * 3 + 1, 3) - 0.5) * 0.1 * (k > 0 ? 1 : 0);
+  const rowsZ = [null, Dp / 2 - 0.45, 0, -Dp / 2];
+  const top = rowsZ.map((z, k) =>
+    edge.map(([x, yy, ez]) => {
+      const zz = z ?? ez;
+      return B.v(x, k === 0 ? yy : topY(x, k), zz, x / BEDS.w, zz / BEDS.w);
+    }),
+  );
+  for (let k = 0; k + 1 < top.length; k++) for (let i = 0; i < N; i++) B.quad(1, top[k][i], top[k][i + 1], top[k + 1][i + 1], top[k + 1][i]);
+  // the back, unseen but closed: a plain face down from the top's back row
+  const backTop = edge.map(([x]) => B.v(x, topY(x, rowsZ.length - 1), -Dp / 2, (x + S / 2) / BEDS.w, H / BEDS.h));
+  const backFoot = edge.map(([x]) => B.v(x, 0, -Dp / 2, (x + S / 2) / BEDS.w, 0));
+  for (let i = 0; i < N; i++) B.quad(0, backFoot[i + 1], backFoot[i], backTop[i], backTop[i + 1]);
+  // the two ends: the same profile on every variant, so a joined run hides them; the last of a
+  // run (where a gate's corridor breaks it) shows its beds in section
+  for (const i of [0, N]) {
+    const x = path[i].x;
+    const profile = [];
+    for (const rows of tops) for (const row of rows) profile.push(row[i]);
+    profile.push([x, H, Dp / 2 - 0.45], [x, H, 0], [x, H, -Dp / 2], [x, 0, -Dp / 2]);
+    const c = B.v(x, H / 2, -0.1, -0.1 / BEDS.w, H / 2 / BEDS.h);
+    const ring = profile.map(([px, py, pz]) => B.v(px, py, pz, pz / BEDS.w, py / BEDS.h));
+    for (let k = 0; k < ring.length; k++) B.tri(0, c, ring[k], ring[(k + 1) % ring.length]);
+  }
+  g.add(B.mesh());
+
+  // the talus along the whole foot, its profile the same at both ends
+  const foot = path.map((p) => ({ ...p, z: p.z + off(p, 0, beds[0], 0) }));
+  g.add(
+    talus(
+      foot,
+      [
+        [-0.06, 0.4],
+        [0.2, 0.24],
+        [0.45, 0.08],
+        [0.7, 0],
+      ],
+      (p, k) => (k < 3 ? ease(p.x) * (fbm(p.x * 3 + 5, k, seed * 5 + 2, 3) - 0.45) * 0.3 * (1 - k / 3) : 0),
+    ),
+  );
+  fallenBlocks(
+    g,
+    Array.from({ length: 2 + Math.floor(R() * 2) }, () => [(R() - 0.5) * 1.2, Dp / 2 + 0.35 + R() * 0.3, 0.2 + R() * 0.2]),
+    seed * 11 + 7,
+  );
+  // on the top, back from the edge and clear of the ends: a stone and a tuft of scrub
+  const stone = scaled(outcrop(40 + seed), 0.5);
+  stone.position.set((R() - 0.5) * 1.0, H, -0.2 - R() * 0.4);
+  g.add(stone);
+  const tuft = scaled(scrub(650 + seed), 0.75);
+  tuft.position.set((R() - 0.5) * 1.0, H, (R() - 0.5) * 0.6);
+  g.add(tuft);
+
+  if (axis === "x") return g;
+  // the run along world y: the same cliff turned a quarter, its face to +x
+  g.rotation.y = Math.PI / 2;
+  const w = new THREE.Group();
+  w.add(g);
+  return w;
 }

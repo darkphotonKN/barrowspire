@@ -43,6 +43,12 @@ export const NPC_NAMES: Readonly<Record<string, string>> = {
   old_mosswick: "Old Mosswick",
   veteran: "the Veteran",
   widower: "the Widower",
+  // Ain Veshan's five (FS-R1SG7 §F R24)
+  tamsa: "Tamsa",
+  kemmat: "Kemmat",
+  ferrand: "Master Ferrand",
+  yessa: "Old Yessa",
+  nim: "Nim",
 };
 
 /** The words for NPC `id`: its entry, else its id's words capitalised (`old_mosswick` → "Old Mosswick"). */

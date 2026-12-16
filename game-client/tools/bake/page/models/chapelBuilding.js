@@ -664,9 +664,12 @@ export function chapelDoorHead(axis) {
 
 // ── The slate roof ───────────────────────────────────────────────────────────────────────
 
+/** The chapel's roof set, as a skin to the town's slope: only its cover, the dark slate. */
+const SLATE_ROOF = { mats: () => ({ roof: chapelBuildingMaterials().slate }) };
+
 /** One tile of slate roof, descending toward `facing`: the town's slope slab in dark slate. */
 export function chapelRoofSlope(facing) {
-  return roofSlope(facing, chapelBuildingMaterials().slate);
+  return roofSlope(facing, SLATE_ROOF);
 }
 
 /**

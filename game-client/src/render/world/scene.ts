@@ -10,7 +10,7 @@
 import type Phaser from "phaser";
 import { artSprite, showArt } from "@/render/art/phaser";
 import type { ArtLibrary, ArtLogger } from "@/render/art/library";
-import type { ArtLight } from "@/render/art/manifest";
+import { sheetScale, type ArtLight } from "@/render/art/manifest";
 import {
   WALL_HEIGHT,
   WORLD_PX_PER_TILE,
@@ -45,7 +45,8 @@ import {
   type WorldKind,
 } from "./ground";
 import { BAKE } from "./bake";
-import { ChunkGrid, type Toggle } from "./chunks";
+import { ChunkGrid, ChunkVisibility, bothKeys, type Toggle } from "./chunks";
+import { WILD_CHUNK, wildSheet, type FrameSize, type WildStanding } from "./wildEdge";
 import {
   doorGaps,
   doorHead,
@@ -107,6 +108,8 @@ interface GroundWorldBase {
   litter?: readonly Rect[];
   /** Tiles over the ground, under the floors: a fen's bog water and boardwalks (FS-T1V3G §C R20, R21). */
   overlay?: readonly GroundPiece[];
+  /** The wild edge's flat pieces past an outdoor world's edge, over the ground (FS-J08ZC §B R9). */
+  wild?: readonly GroundPiece[];
   look?: GroundLook;
   /**
    * Paint the ground in chunks no larger than this a side, screen px (FS-KE075 §H.44), each its
@@ -124,8 +127,8 @@ interface GroundWorldBase {
 }
 
 /**
- * A `GroundLayer`'s world: either its ground runs on past the edge (aprons, a margin), or it fades
- * out at the edge with nothing painted past it, never both.
+ * A `GroundLayer`'s world: either its ground runs on past the edge (aprons, a margin, or all the way
+ * round), or it fades out at the edge with nothing painted past it, never both.
  */
 export type GroundWorld = GroundWorldBase &
   (
@@ -134,17 +137,24 @@ export type GroundWorld = GroundWorldBase &
         aprons?: readonly Apron[];
         /** Screen px of ground painted past the projected map; absent, GROUND_MARGIN. */
         margin?: number;
+        /**
+         * An outdoor world (FS-J08ZC §B R5): its own ground runs on past every edge over all of
+         * `margin`, darkening with distance, its roads and aprons fading into it. `margin` is then the
+         * camera's, never less.
+         */
+        runOn?: true;
         fadeEdge?: false;
       }
     | {
         /**
-         * The ground fades out at the map's edge into the camera's background, and nothing is
-         * painted past it: a field's edge tint (FS-KSD6K §Requirements 16). So no aprons and no
-         * margin: past the edge they would only be erased.
+         * The ground fades out at the map's edge into the camera's pitch background, and nothing is
+         * painted past it: an interior world (FS-KSD6K §Requirements 16; FS-J08ZC §B R7). So no
+         * aprons, no margin and no running on: past the edge they would only be erased.
          */
         fadeEdge: true;
         aprons?: never;
         margin?: never;
+        runOn?: never;
       }
   );
 
@@ -267,8 +277,9 @@ export class GroundLayer {
     }
     this.lift(look);
     for (const { rt } of this.parts) rt?.clear();
-    const { fadeEdge, ...plan } = world;
-    this.draw(planGroundLayer({ ...plan, houses, look, seed }));
+    const { fadeEdge, runOn, ...plan } = world;
+    const beyond = runOn ? (world.margin ?? GROUND_MARGIN) : undefined;
+    this.draw(planGroundLayer({ ...plan, houses, look, seed, beyond }));
     // Phaser 4 buffers a render texture's drawing until render()
     for (const { rt } of this.parts) rt?.render();
     // the tiles are new: the walls' shadows go over them once more (FS-V8FT3 R22)
@@ -486,6 +497,68 @@ export function addProp(
       own,
     ),
   };
+}
+
+/** A sheet's frame as the planner reads it (FS-J08ZC §C R13): drawn size, screen px, and its foot. */
+export function wildFrame(art: ArtLibrary): (sheet: string) => FrameSize | undefined {
+  return (name) => {
+    const sheet = art.sheet(name);
+    if (!sheet) return undefined;
+    const k = sheetScale(sheet);
+    return { width: sheet.frameWidth / k, height: sheet.frameHeight / k, anchor: sheet.anchor };
+  };
+}
+
+/** A wild edge's standing pieces as drawn (FS-J08ZC §C R17–R20). */
+export interface WildEdgeDrawn {
+  sprites: Phaser.GameObjects.Sprite[];
+  /** What shows them as the camera passes: the scene updates it with the camera's view (R17). */
+  chunks: ChunkVisibility;
+  /**
+   * One entry a piece for the scene's outdoor scenery (FS-9PN7X `Scenery`): it blacks out with the
+   * rest of outside while the player is in a building (R19).
+   */
+  outdoors: { parts: readonly Toggle[]; at: Point }[];
+  /** The sheets drawn neither as themselves nor as their stand-in, each once (R20). */
+  skipped: string[];
+}
+
+/**
+ * A wild edge's standing pieces (FS-J08ZC §C R17–R20): each its sheet, else its stand-in, else
+ * skipped and named once, never a placeholder. Tinted by its plan, sorted by its foot, and shown
+ * only while its chunk of the camera's `reach` (screen px, the ground's) is near the camera
+ * (`chunks`) and outside is not blacked out (`outdoors`).
+ * Decoration only: never interactive, never lit, never an occluder (§A R3). Static: nothing tweens.
+ */
+export function addWildEdge(
+  scene: Phaser.Scene,
+  art: ArtLibrary,
+  standing: readonly WildStanding[],
+  reach: Rect,
+): WildEdgeDrawn {
+  const chunks = new ChunkVisibility(new ChunkGrid(reach, WILD_CHUNK));
+  const drawn: WildEdgeDrawn = { sprites: [], chunks, outdoors: [], skipped: [] };
+  const has = (sheet: string) => art.has(sheet);
+  for (const piece of standing) {
+    const sheet = wildSheet(piece, has);
+    if (!sheet) {
+      if (!drawn.skipped.includes(piece.sheet)) drawn.skipped.push(piece.sheet);
+      continue;
+    }
+    // its own sheet as the animation it names (a run's axis); a stand-in as its own first, never
+    // the piece's, which it lacks. Its light, if its sheet declares one, is never lit (§A R3)
+    const animation = sheet === piece.sheet ? piece.animation : undefined;
+    const { sprite } = addProp(scene, art, sheet, piece.at, {
+      index: piece.index,
+      ...(animation !== undefined ? { animation } : {}),
+    });
+    sprite.setTint(piece.tint);
+    const keys = bothKeys(sprite);
+    chunks.add(keys.near, worldToScreen(piece.at.x, piece.at.y));
+    drawn.sprites.push(sprite);
+    drawn.outdoors.push({ parts: [keys.other], at: piece.at });
+  }
+  return drawn;
 }
 
 /** A floor's run dressing as drawn (FS-8RBQY §C.4): sprites, the tall ones, and brazier light. */

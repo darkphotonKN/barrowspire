@@ -55,20 +55,28 @@ export const SCENE_ART = {
     forlorn_fen: ["fodder", "fen", "fen_dead", "folk"],
     // its boars and wolves; Brother Wend drawn as the town's folk, his own pilgrim's sheet on it (§F R32);
     // its props, its lore objects among them (§E R21, I-W7RM2-7's bake); and its bandits on a group of
-    // their own (FS-W7RM2 §F R32, {@link BANDIT_ART})
-    wayfarers_road: ["wildlife", "folk", "road", "bandits"],
+    // their own (FS-W7RM2 §F R32, {@link BANDIT_ART}); and the wild edge's low hills (FS-J08ZC §E R28)
+    wayfarers_road: ["wildlife", "folk", "road", "bandits", "wilds_hills"],
     // Ishra drawn as the town's folk (FS-RSRDG §G R45), its desert kit (§F R39), taken over from the
     // zone art baked ahead of it ({@link AWAITING_WORLD_ART}), and its own creatures, the husk, the
     // jackal and the dust ghost (§F R41, R44), met wherever the Sands is walked, so loaded with it as
-    // the Fen's dead are rather than fetched on demand
-    ashmar_sands: ["folk", "desert", "sands"],
+    // the Fen's dead are rather than fetched on demand; and the wild edge's sandstone, its mesas
+    // (FS-J08ZC §E R28)
+    ashmar_sands: ["folk", "desert", "sands", "wilds_sandstone"],
+    // its residents drawn as the town's folk (FS-R1SG7 §G R30); the Sands' desert kit, re-tinted, and
+    // the stand-ins its own props draw as until baked; and its fountain, shrine, dry shaft and dovecote,
+    // taken over from the zone art baked ahead of it ({@link AWAITING_WORLD_ART}) (§G R26, R27); and
+    // the wild edge's sandstone, the cliffs ringing the hollow and the mesas beyond (§I R40); and its
+    // adobe hut kit, the huts' mud-plaster walls and palm-thatch roofs (§G R33, §J R42)
+    ain_veshan: ["folk", "desert", "veshan", "adobe", "wilds_sandstone"],
     // the zombie and the ghoul its fallen stand in as while `barrens` lands (VARNHOLD_ART); its
     // outdoor props and the castle's exterior pieces (FS-94CK3 §J R52, R57), baked ahead of it
     // ({@link AWAITING_WORLD_ART}), the Gatewarden's shade's sheet among them; the town's folk for his
     // fallback (§I R47, R48); the Road's milestone, reused as one of its lore objects (§I R46, §J R52);
     // and the undead knight on its road patrols, the castle's own creature, loaded with every place
-    // that meets it rather than fetched on demand (FS-94CK3 §G R37)
-    greywold_barrens: ["fodder", "creatures", "barrens_kit", "castle_exterior", "folk", "road", "undead_knight"],
+    // that meets it rather than fetched on demand (FS-94CK3 §G R37); and the wild edge's crags and its
+    // mountain wall on the north edge (FS-J08ZC §E R28)
+    greywold_barrens: ["fodder", "creatures", "barrens_kit", "castle_exterior", "folk", "road", "undead_knight", "wilds_north"],
     // Castle Varnhold's floors (FS-94CK3 §J R54–R56): the castle's dressing and grand stairs, and the
     // undead knight, the one creature of every floor (§F R32), taken over from the zone art baked ahead
     // of them ({@link AWAITING_WORLD_ART}); the keep holds Sir Corvane's sheet too, the boss it always
@@ -202,7 +210,8 @@ export const ON_DEMAND_ART: readonly OnDemandGroup[] = [
  * by the field id the world will have (FS-94CK3 D19), for a world not yet in {@link FieldId}. Each
  * group is scene-scoped, so neither the boot download nor any scene holds it until its world does;
  * when a world's {@link SCENE_ART} row lands it takes its scene-preloaded groups over and its entry
- * here is struck (the coverage test fails until it is). None today. (The Sands' `desert` kit was here until its row took it over, and the Barrens'
+ * here is struck (the coverage test fails until it is). None waits today. (Ain Veshan's props, `veshan`
+ * (FS-R1SG7 §J R41), were here until the town's row took them over (§G R27); the Sands' `desert` kit until its row took it over, and the Barrens'
  * `barrens_kit`, its props and the Gatewarden's shade, and `castle_exterior`, the castle's walls,
  * towers, gatehouse, keep and roofs, until the Barrens' row took them; and the castle's `castle`, its
  * dressing and grand stairs, and `knight_lord`, Sir Corvane's sheet, until the castle floors' rows

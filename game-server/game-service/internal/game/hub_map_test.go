@@ -250,15 +250,21 @@ func transposedAll(walls []box) []box {
 // facingWalls is a building's walls along one face: flush with that edge of its
 // footprint and a wall thick across it.
 func facingWalls(walls []box, face hubDoorFace) []box {
-	if face == hubDoorEast {
-		return transposedAll(facingWalls(transposedAll(walls), hubDoorSouth))
-	}
-
 	foot := footprintOf(walls)
-	bottom := foot.Y + foot.H
 	found := []box{}
 	for _, w := range walls {
-		if w.Y+w.H == bottom && w.H == hubWallThickness {
+		var flush bool
+		switch face {
+		case hubDoorSouth:
+			flush = w.Y+w.H == foot.Y+foot.H && w.H == hubWallThickness
+		case hubDoorEast:
+			flush = w.X+w.W == foot.X+foot.W && w.W == hubWallThickness
+		case hubDoorNorth:
+			flush = w.Y == foot.Y && w.H == hubWallThickness
+		case hubDoorWest:
+			flush = w.X == foot.X && w.W == hubWallThickness
+		}
+		if flush {
 			found = append(found, w)
 		}
 	}
@@ -269,33 +275,37 @@ func facingWalls(walls []box, face hubDoorFace) []box {
 // wall along it covers. ok is false unless that face is exactly two segments
 // with one gap between them.
 func gapIn(walls []box, face hubDoorFace) (gap box, ok bool) {
-	if face == hubDoorEast {
-		gap, ok = gapIn(transposedAll(walls), hubDoorSouth)
+	if face == hubDoorEast || face == hubDoorWest {
+		turned := hubDoorSouth
+		if face == hubDoorWest {
+			turned = hubDoorNorth
+		}
+		gap, ok = gapIn(transposedAll(walls), turned)
 		return gap.transposed(), ok
 	}
 
 	foot := footprintOf(walls)
-	south := facingWalls(walls, hubDoorSouth)
-	if len(south) != 2 {
+	along := facingWalls(walls, face)
+	if len(along) != 2 {
 		return box{}, false
 	}
-	if south[0].X > south[1].X {
-		south[0], south[1] = south[1], south[0]
+	if along[0].X > along[1].X {
+		along[0], along[1] = along[1], along[0]
 	}
-	left, right := south[0], south[1]
+	left, right := along[0], along[1]
 	if left.X != foot.X || right.X+right.W != foot.X+foot.W {
 		return box{}, false
 	}
 
-	return box{X: left.X + left.W, Y: foot.Y + foot.H - hubWallThickness, W: right.X - (left.X + left.W), H: hubWallThickness}, true
+	return box{X: left.X + left.W, Y: left.Y, W: right.X - (left.X + left.W), H: hubWallThickness}, true
 }
 
 // hubDoorFaces are the faces a town building's street door may be cut in.
-var hubDoorFaces = []hubDoorFace{hubDoorSouth, hubDoorEast}
+var hubDoorFaces = []hubDoorFace{hubDoorSouth, hubDoorEast, hubDoorNorth, hubDoorWest}
 
-// doorGapOf is a building's street door, read off its walls: the gap in its
-// south or its east face, and which. ok is false unless exactly one of the two
-// is cut, into two segments with one gap between them. FS-R4MYX §Requirements 8.
+// doorGapOf is a building's street door, read off its walls: the gap in one of
+// its faces, and which. ok is false unless exactly one face is cut, into two
+// segments with one gap between them. FS-R4MYX §Requirements 8.
 func doorGapOf(walls []box) (gap box, face hubDoorFace, ok bool) {
 	cut := 0
 	for _, f := range hubDoorFaces {
@@ -311,12 +321,60 @@ func doorGapOf(walls []box) (gap box, face hubDoorFace, ok bool) {
 }
 
 // frontOf is the ground in front of a door gap, beyond its sill: as wide as the
-// gap, deep px out, south of a south door and east of an east one.
+// gap, deep px out from its face.
 func frontOf(gap box, face hubDoorFace, deep float64) box {
-	if face == hubDoorEast {
+	switch face {
+	case hubDoorEast:
 		return box{X: gap.X + gap.W, Y: gap.Y, W: deep, H: gap.H}
+	case hubDoorWest:
+		return box{X: gap.X - deep, Y: gap.Y, W: deep, H: gap.H}
+	case hubDoorNorth:
+		return box{X: gap.X, Y: gap.Y - deep, W: gap.W, H: deep}
+	default:
+		return box{X: gap.X, Y: gap.Y + gap.H, W: gap.W, H: deep}
 	}
-	return box{X: gap.X, Y: gap.Y + gap.H, W: gap.W, H: deep}
+}
+
+// A building's street door may be cut in any of its four faces: five walls,
+// the door face's wall in two either side of a centred gap a run door wide,
+// the other three whole. The north and west faces are for a field's huts,
+// whose doors face their town's middle; the hub's buildings keep south and
+// east. FS-R1SG7 §C R13.
+func TestOuterWalls_EachFace_CutsACentredGapARunDoorWide(t *testing.T) {
+	building := townBuilding{Name: "hut", X: 600, Y: 200, W: 240, H: 240}
+	tests := []struct {
+		face hubDoorFace
+		name string
+		gap  box
+	}{
+		{hubDoorSouth, "south", box{X: 680, Y: 420, W: runDoorWidth, H: hubWallThickness}},
+		{hubDoorEast, "east", box{X: 820, Y: 280, W: hubWallThickness, H: runDoorWidth}},
+		{hubDoorNorth, "north", box{X: 680, Y: 200, W: runDoorWidth, H: hubWallThickness}},
+		{hubDoorWest, "west", box{X: 600, Y: 280, W: hubWallThickness, H: runDoorWidth}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b := building
+			b.DoorFace = tt.face
+			var walls []box
+			for _, w := range outerWalls(b) {
+				walls = append(walls, box{X: w.X, Y: w.Y, W: w.Width, H: w.Height})
+			}
+
+			require.Len(t, walls, 5)
+			gap, face, ok := doorGapOf(walls)
+			require.True(t, ok, "one door gap")
+			assert.Equal(t, tt.face, face)
+			assert.Equal(t, tt.gap, gap, "the gap as cut")
+			assert.Equal(t, gap, boxOf(streetDoorGap(b)), "streetDoorGap names the same gap")
+			assert.Equal(t, tt.name, tt.face.String())
+		})
+	}
+}
+
+// boxOf is a wall config's rect.
+func boxOf(w WallConfig) box {
+	return box{X: w.X, Y: w.Y, W: w.Width, H: w.Height}
 }
 
 // innStreetGapX is the west jamb of the Inn's street door: flush against the

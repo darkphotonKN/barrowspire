@@ -4,8 +4,9 @@
  * town building does.
  *
  * From the walls a world sent, each house (a house id on its walls, `housesFrom`) is drawn in the look
- * `townHouseLook` names: its outer walls through the building pieces in both looks (ADR-0036), a drawn
- * door in its door gap, the town's dark timber blocks without art; its own wall flames, lit only from
+ * `townHouseLook` names, or the one the world names in its place (a field's huts, FS-R1SG7 §G R33):
+ * its outer walls through the building pieces in both looks (ADR-0036), a drawn door in its door
+ * gap, the town's dark timber blocks without art; its own wall flames, lit only from
  * inside (§D.6); its baked roof and gables, or the pitched placeholder roof without them, covering the
  * player from outside (§E.1). A partition stands as low interior masonry inside it, a furnishing as its
  * furniture (or a low block), then the indoor dressing the world hands it (the town's spots, a hut's
@@ -52,6 +53,7 @@ import {
   townHouseLook,
   type IndoorSpot,
   type RoofSet,
+  type TownHouseLook,
 } from "@/render/world/hubInteriors";
 import { ROOF_EAVE } from "@/render/world/roofs";
 import { INTERIOR_PARTITION, MASONRY_WALLS, type WallSheets } from "@/render/world/walls";
@@ -109,6 +111,11 @@ export interface TownBuildingsWorld {
   lightMap?: LightMap;
   /** Where a tall indoor prop fades over the player. */
   occluders?: { add(parts: Phaser.GameObjects.Sprite[]): void };
+  /**
+   * The look a house is built in, in place of the one `townHouseLook` names: a field's own house look
+   * for its huts (FS-R1SG7 §G R33). Absent, or none for a house, it keeps the town's.
+   */
+  look?(house: House): TownHouseLook | undefined;
   /** The indoor dressing that stands in a building besides its furnishings: the town's spots, a hut's kit. */
   dressing(building: BuiltBuilding): readonly IndoorSpot[];
   /** Says that a furnishing has no mirror entry and stands as a placeholder (FS-B0H2D R19). */
@@ -150,9 +157,9 @@ export function townBuildingsOnScene(
   let view: BuildingView | undefined;
   const lifted = (house: House) => view?.building?.id === house.id;
 
-  // each house's look, read once: its walls' sheets and its roof set (a drawn building's house is one
-  // of these, by id)
-  const looks = new Map(houses.map((house) => [house.id, townHouseLook(house)]));
+  // each house's look, read once: its walls' sheets and its roof set, the world's own where it names
+  // one (a drawn building's house is one of these, by id)
+  const looks = new Map(houses.map((house) => [house.id, world.look?.(house) ?? townHouseLook(house)]));
   const lookOf = (house: House) => looks.get(house.id)!;
   // each house's walls in the sheets its look names (the Inn's and the chapel's carry no light of their
   // own), and with the kinds it fixes, if any (the chapel's windows, FS-R4MYX W1)

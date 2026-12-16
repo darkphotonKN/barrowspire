@@ -35,6 +35,26 @@ export function gateKind(here: FieldId, destination: string): GateKind {
 const isKnownField = (destination: string): destination is FieldId => Object.hasOwn(PLACE_CARDS.field, destination);
 
 /**
+ * The gates drawn with nothing (FS-R1SG7 §H R38), by world and destination: no signpost, no words, no
+ * ring and no pool. Walking into one crosses as into any gate; to the server it is an ordinary gate.
+ * Its way back is not hidden.
+ */
+const HIDDEN_GATES: Partial<Record<FieldId, readonly string[]>> = {
+  // the cleft in the Sands' far south-east, stumbled upon (charter default: no marker)
+  ashmar_sands: ["ain_veshan"],
+};
+
+/** Whether the gate from `here` to `destination` is drawn with nothing (R38). */
+export function isHiddenGate(here: FieldId, destination: string): boolean {
+  return HIDDEN_GATES[here]?.includes(destination) ?? false;
+}
+
+/** The gates of the field `here` that are drawn, each as its kind makes it: all but its hidden ones (R38). */
+export function drawnGates<G extends Pick<GateState, "destination">>(here: FieldId, gates: readonly G[]): G[] {
+  return gates.filter((gate) => !isHiddenGate(here, gate.destination));
+}
+
+/**
  * The words over the signpost of `gate` in the field `here`, or none: none for a door or stairs, and
  * none for a field this client has no name for, whose id never reaches the screen (D2).
  */

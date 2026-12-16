@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { projectedBounds } from "@/render/iso/projection";
-import { CHUNK_MAX, ChunkGrid, ChunkVisibility, DUNGEON_CHUNK } from "./chunks";
+import { CHUNK_MAX, ChunkGrid, ChunkVisibility, DUNGEON_CHUNK, bothKeys } from "./chunks";
 
 /** Floor 1's ground as the run paints it: the projected map and a 48 px margin. */
 const DUNGEON = projectedBounds(5760, 3840, 48);
@@ -122,5 +122,19 @@ describe("ChunkVisibility (FS-KE075 §H.45)", () => {
     chunks.clear();
     chunks.update(viewIn(7, 3));
     expect(p.visible).toBe(true);
+  });
+});
+
+describe("bothKeys (FS-J08ZC §C R17, R19)", () => {
+  it("shows a part only while its chunk is near and nothing else hides it", () => {
+    const seen: boolean[] = [];
+    const keys = bothKeys({ setVisible: (v: boolean) => seen.push(v) });
+    keys.near.setVisible(false);
+    keys.other.setVisible(true);
+    keys.near.setVisible(true);
+    keys.other.setVisible(false);
+    keys.near.setVisible(false);
+    keys.other.setVisible(true);
+    expect(seen).toEqual([false, false, true, false, false, false]);
   });
 });

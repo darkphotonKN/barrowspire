@@ -30,4 +30,35 @@ describe("fieldResident (FS-6J5F3 R14, R17)", () => {
       expect(entry.passages.length, name).toBeLessThanOrEqual(6);
     }
   });
+
+  // FS-R1SG7 §F R22: Ain Veshan's five, keyed by the names `ain_veshan_map.go` gives them
+  it.each([
+    ["Tamsa", "Keeper of the Spring", "w", 6],
+    ["Kemmat", "Well-digger", "w", 5],
+    ["Master Ferrand", "Map-maker", "w", 6],
+    ["Old Yessa", "Eldest of Ain Veshan", "e", 5],
+    ["Nim", "Child of the spring", "n", 4],
+  ] as const)("should give %s of Ain Veshan the role %s, facing %s, and %i passages (FS-R1SG7 R22)", (name, role, facing, count) => {
+    const resident = fieldResident(name);
+    expect(resident.lines.role).toBe(role);
+    expect(resident.facing).toBe(facing);
+    expect(resident.lines.passages).toHaveLength(count);
+  });
+
+  // FS-R1SG7 §F R23: Ishra's one hint at the town closes her sixth passage, never a seventh (R17's cap)
+  it("should close Ishra's sixth passage on the hint at water where the dunes stand tallest, and keep her six", () => {
+    const ishra = fieldResident("Ishra").lines.passages;
+    expect(ishra).toHaveLength(6);
+    expect(ishra[5]).toBe(
+      "North is the Road and the cold country. South is only sand, and sand forgets everything. Some say there is water where the dunes stand tallest. Some say a great many things.",
+    );
+  });
+
+  // FS-R1SG7 §G R31: a child at an adult's height reads wrong in the wrong way
+  it("should draw Nim at 0.72 and leave every other resident at its baked size", () => {
+    expect(fieldResident("Nim").scale).toBe(0.72);
+    for (const name of Object.keys(FIELD_RESIDENTS).filter((n) => n !== "Nim")) {
+      expect(fieldResident(name).scale, name).toBeUndefined();
+    }
+  });
 });

@@ -8,6 +8,7 @@
  * (`fieldLore.test.ts`) holds this table to every key the server's layouts lay (§D R31).
  */
 
+import { BARROW_HEX } from "@/utils/theme";
 import type { LoreLine } from "./loreLine";
 
 /** The seal piece kind a field's lore object rides `seal_pieces` as (R3), and its reply's reason (R4). */
@@ -41,6 +42,7 @@ export const UNKNOWN_LORE: FieldLoreEntry = {
  * is baked (FS-X2F2H R87): the squat west stone on the cut block, the east stone on the headstone.
  * The Sands' ten: FS-RSRDG §H.1's copy and tones; the tombs': §H.2's. The Road's eleven: FS-W7RM2 §E R21's copy.
  * Castle Varnhold's twelve: FS-94CK3 §I R46's copy. The Greywold Barrens' nine: §I R46's copy too.
+ * Ain Veshan's six: FS-R1SG7 §F R21's copy.
  */
 export const FIELD_LORE: Readonly<Record<string, FieldLoreEntry>> = {
   meadows_toppled_shrine: {
@@ -421,6 +423,53 @@ export const FIELD_LORE: Readonly<Record<string, FieldLoreEntry>> = {
     look: { sheet: "castle_lectern" },
     line: {
       text: "The oath, in a fair hand: '...until I release you.' The next page is blank, and torn, as if someone tried to write and could not.",
+      tone: "lore",
+    },
+  },
+  // Ain Veshan's six (FS-R1SG7 §F R21), all `lore`, each a small marker before its keep-out's prop, never a
+  // second copy of it: the well-stone at the fountain's rim and, tinted dark, at the dry shaft; the stele
+  // before Veshani's shrine; the lectern and the crate inside Old Yessa's and Master Ferrand's huts; the
+  // barrel, the seed bin, by the dovecote. The inscription's words are set in single quotes, as the house
+  // sets written words (`fen_chapel_lectern`, `barrens_letter`): the whole line is already italic.
+  veshan_fountain_inscription: {
+    look: { sheet: "desert_well_stone" },
+    line: {
+      text: "Words cut in the basin's rim, worn soft by hands: 'She asks only to be loved.' The stone is cool, though the sun has been on it all day.",
+      tone: "lore",
+    },
+  },
+  veshan_shrine: {
+    look: { sheet: "desert_stele" },
+    line: {
+      text: "Veshani's shrine. Fresh petals in her bowl, from a flower you have never seen growing. No one has ever lifted her veil.",
+      tone: "lore",
+    },
+  },
+  veshan_dry_shaft: {
+    look: { sheet: "desert_well_stone", tint: BARROW_HEX.slateLight },
+    line: {
+      text: "A shaft dug a stride from the spring. The tally on its stone says forty feet. At the bottom, dry sand.",
+      tone: "lore",
+    },
+  },
+  veshan_births_ledger: {
+    look: { sheet: "lectern" },
+    line: {
+      text: "The town's ledger of births, in many hands. Page on page of names. There is no column for those who left.",
+      tone: "lore",
+    },
+  },
+  veshan_chart: {
+    look: { sheet: "crate" },
+    line: {
+      text: "A map-maker's chart of the Sands, every dune and tomb in a careful hand. Where this town stands, he has drawn nothing. Three times.",
+      tone: "lore",
+    },
+  },
+  veshan_dovecote: {
+    look: { sheet: "barrel" },
+    line: {
+      text: "A dovecote, swept and whitewashed, a bin of seed full beside it. No feather on the floor. No mark of a nest.",
       tone: "lore",
     },
   },

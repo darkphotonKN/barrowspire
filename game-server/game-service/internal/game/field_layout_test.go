@@ -216,14 +216,57 @@ func TestResidentSpawnProblems_RejectsASpawnInsideTheClearance(t *testing.T) {
 	}
 }
 
-// Every field lays at most one resident, talk-only: function "". R11, R13.
-func TestFieldLayouts_AtMostOneTalkOnlyResident(t *testing.T) {
+// residentProblems is what is wrong with a layout's field residents: more of
+// them than MaxFieldResidents, or one that opens something or has no name.
+// R11; FS-R1SG7 §D R19 (supersedes R13's one).
+func residentProblems(layout FieldLayout) []string {
+	var problems []string
+	if n := len(layout.Residents); n > MaxFieldResidents {
+		problems = append(problems, fmt.Sprintf("%d residents, over the cap of %d", n, MaxFieldResidents))
+	}
+	for _, resident := range layout.Residents {
+		if resident.Function != components.NPCFunctionNone {
+			problems = append(problems, fmt.Sprintf("%s opens %s", resident.Name, resident.Function))
+		}
+		if resident.Name == "" {
+			problems = append(problems, fmt.Sprintf("the resident %q has no name: the client keys its lines by name", resident.ID))
+		}
+	}
+	return problems
+}
+
+// The helper passes eight talk-only, named residents and fails a ninth, one
+// that opens something and one with no name. FS-R1SG7 §D R19; the issue's RED.
+func TestResidentProblems_RejectsANinthResident(t *testing.T) {
+	residents := func(n int) []FixedResident {
+		out := make([]FixedResident, n)
+		for i := range out {
+			out[i] = FixedResident{ID: fmt.Sprintf("folk_%d", i), Name: fmt.Sprintf("Folk %d", i)}
+		}
+		return out
+	}
+
+	assert.Equal(t, 8, MaxFieldResidents)
+	assert.Empty(t, residentProblems(FieldLayout{Residents: residents(MaxFieldResidents)}), "eight fit")
+	assert.Len(t, residentProblems(FieldLayout{Residents: residents(MaxFieldResidents + 1)}), 1, "a ninth is over the cap")
+
+	opens := residents(1)
+	opens[0].Function = components.NPCFunctionStoryteller
+	assert.Len(t, residentProblems(FieldLayout{Residents: opens}), 1, "a resident opens nothing")
+	unnamed := residents(1)
+	unnamed[0].Name = ""
+	assert.Len(t, residentProblems(FieldLayout{Residents: unnamed}), 1, "a resident is named")
+}
+
+// Every field lays at most MaxFieldResidents residents, talk-only and named;
+// only Ain Veshan lays more than one, every other field the one it did. R11;
+// FS-R1SG7 §D R19.
+func TestFieldLayouts_AtMostMaxFieldResidentsTalkOnly(t *testing.T) {
 	for id, laid := range laidOutPlaces(t) {
 		t.Run(string(id), func(t *testing.T) {
-			assert.LessOrEqual(t, len(laid.layout.Residents), 1, "at most one resident")
-			for _, resident := range laid.layout.Residents {
-				assert.Equal(t, components.NPCFunctionNone, resident.Function, "%s opens nothing", resident.Name)
-				assert.NotEmpty(t, resident.Name, "a resident is named: the client keys its lines by name")
+			assert.Empty(t, residentProblems(laid.layout))
+			if id != FieldAinVeshan {
+				assert.LessOrEqual(t, len(laid.layout.Residents), 1, "every other field keeps its one")
 			}
 		})
 	}
@@ -359,10 +402,16 @@ func footOf(b townBuilding) box {
 func doorGround(b townBuilding) box {
 	gap := streetDoorGap(b)
 	r := constants.PlayerRadius
-	if b.DoorFace == hubDoorEast {
+	switch b.DoorFace {
+	case hubDoorEast:
 		return box{X: b.X + b.W, Y: gap.Y - r, W: doorGroundDepth, H: gap.Height + 2*r}
+	case hubDoorWest:
+		return box{X: b.X - doorGroundDepth, Y: gap.Y - r, W: doorGroundDepth, H: gap.Height + 2*r}
+	case hubDoorNorth:
+		return box{X: gap.X - r, Y: b.Y - doorGroundDepth, W: gap.Width + 2*r, H: doorGroundDepth}
+	default:
+		return box{X: gap.X - r, Y: b.Y + b.H, W: gap.Width + 2*r, H: doorGroundDepth}
 	}
-	return box{X: gap.X - r, Y: b.Y + b.H, W: gap.Width + 2*r, H: doorGroundDepth}
 }
 
 // doorway is where a body stands in a building's door gap, on the flood fill's
@@ -370,7 +419,7 @@ func doorGround(b townBuilding) box {
 func doorway(b townBuilding) point {
 	gap := streetDoorGap(b)
 	at := point{x: gap.X + gap.Width/2, y: gap.Y + gap.Height/2}
-	if b.DoorFace == hubDoorEast {
+	if b.DoorFace == hubDoorEast || b.DoorFace == hubDoorWest {
 		at.y = math.Round(at.y/reachCell) * reachCell
 	} else {
 		at.x = math.Round(at.x/reachCell) * reachCell

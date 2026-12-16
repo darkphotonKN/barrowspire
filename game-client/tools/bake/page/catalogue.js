@@ -158,7 +158,15 @@ import {
 import { chapelTower } from "./models/chapelTower.js";
 import { WISP, WISP_LIGHT_OFFSET, drownedSaint, drownedTree, fallenBell, reeds, wisp } from "./models/fen.js";
 // FS-RSRDG §F R39, R40 (I-RSRDG-12, I-RSRDG-13): the Ashmar Sands' desert kit and the tombs' kit
-import { bleachedBones, dune, duneRipple, halfBuriedStatue, mastaba, obelisk, outcrop, palm, reeds as desertReeds, scrub, stele } from "./models/desert.js";
+// and FS-J08ZC §E R27 (I-J08ZC-1): the wild edge's sandstone, the mesa and the cliff
+import { bleachedBones, dune, duneRipple, halfBuriedStatue, mastaba, obelisk, outcrop, palm, reeds as desertReeds, scrub, stele, wildCliff, wildMesa } from "./models/desert.js";
+// FS-J08ZC §E R27 (I-J08ZC-2): the wild edge's crag, mountain and hill
+import { wildCrag, wildHill, wildMountain } from "./models/wilds.js";
+// FS-R1SG7 §J R41 (I-R1SG7-1): Ain Veshan's props
+import { FLOW, dovecote as veshanDovecote, dryShaft, fountain as veshanFountain, shrine as veshanShrine } from "./models/veshan.js";
+import { ADOBE_SKIN } from "./models/adobe.js";
+// FS-R1SG7 §J R43 (I-R1SG7-3): Ain Veshan's folk in desert dress
+import { DESERT_FOLK } from "./characters/folk.js";
 import { SARCOPHAGUS_OPENING, burialUrn, canopicJars, glyphSlab, goldHeap, sarcophagus, tombPost, tombRubble, tombWall } from "./models/tomb.js";
 import { CAST } from "./characters/cast.js";
 import { FOLK, MERCHANT } from "./characters/folk.js";
@@ -1504,6 +1512,179 @@ function castleSheets() {
 }
 // ── end FS-94CK3 sheets ──
 
+// ── FS-J08ZC §E R27–R29 (I-J08ZC-1): the wild edge's sandstone ───────────────────
+
+/**
+ * The wild edge's sandstone (FS-J08ZC §E R27, R28; models/desert.js), packed on its own
+ * scene-scoped group, `wilds_sandstone`, so every existing atlas keeps its bytes and only the worlds
+ * that draw it load it. `wild_mesa`'s variants are a broad mesa, a tall one and a butte on its
+ * bench, picked by the client's hash. `wild_cliff` is a two-tile length (`WILD_CLIFF.span`) that
+ * joins its neighbours into a run: `x` runs along world x, its face to +y, `y` along world y, its
+ * face to +x, each in three variants that join any other. Nothing here is lit.
+ */
+function wildSandstoneSheets() {
+  const prop = (name, fn, animations) => ({
+    name,
+    group: "wilds_sandstone",
+    kind: "prop",
+    animations,
+    source: `authored: tools/bake/page/models/desert.js#${fn}`,
+  });
+  const cliffs = (axis) => still(...[1, 2, 3].map((s) => () => wildCliff(s, axis)));
+  return [
+    prop("wild_mesa", "wildMesa", { variants: still(...[1, 2, 3].map((s) => () => wildMesa(s))) }),
+    prop("wild_cliff", "wildCliff", { x: cliffs("x"), y: cliffs("y") }),
+  ];
+}
+// ── end FS-J08ZC sandstone ──
+
+// ── FS-J08ZC §E R27–R29 (I-J08ZC-2): the wild edge's north and hills ─────────────
+
+/**
+ * The wild edge's cold pieces and its hill (FS-J08ZC §E R27, R28; models/wilds.js), each group
+ * scene-scoped so every existing atlas keeps its bytes: `wilds_north` for the Greywold Barrens, the
+ * grey crag and the mountain mass, and `wilds_hills` for the Wayfarers' Road, the low hill. Each in
+ * three variants, picked by the client's hash. `wild_mountain`'s `x` is a seven-tile length
+ * (`WILD_MOUNTAIN.span`) along world x, its face to +y, any variant joining any other into the
+ * north wall; it and the hill cast no ground shadow. Nothing here is lit.
+ */
+function wildNorthAndHillSheets() {
+  const prop = (name, group, fn, animations, opts = {}) => ({
+    name,
+    group,
+    kind: "prop",
+    animations,
+    source: `authored: tools/bake/page/models/wilds.js#${fn}`,
+    ...opts,
+  });
+  const three = (build) => still(...[1, 2, 3].map((s) => () => build(s)));
+  return [
+    prop("wild_crag", "wilds_north", "wildCrag", { variants: three(wildCrag) }),
+    prop("wild_mountain", "wilds_north", "wildMountain", { x: three(wildMountain) }, { shadow: false, pad: 0.04 }),
+    prop("wild_hill", "wilds_hills", "wildHill", { variants: three(wildHill) }, { shadow: false, pad: 0.04 }),
+  ];
+}
+// ── end FS-J08ZC north and hills ──
+
+// ── FS-R1SG7 §J R41 (I-R1SG7-1): Ain Veshan's props ─────────────────────────────────
+
+/**
+ * Ain Veshan's props (FS-R1SG7 §J R41; models/veshan.js), on their own scene-scoped group,
+ * `veshan`, so every existing atlas keeps its bytes. Each footprint is its keep-out (§C R10): the
+ * fountain 200 × 200 px, the shrine 120 × 70, the shaft 80 × 80, the dovecote 60 × 60. The fountain
+ * is only ever drawn moving: `flow`, its water spilling tier to tier, a loop of `FLOW.frames`. Nothing
+ * here is lit.
+ */
+function veshanSheets() {
+  const prop = (name, fn, animations) => ({
+    name,
+    group: "veshan",
+    kind: "prop",
+    animations,
+    source: `authored: tools/bake/page/models/veshan.js#${fn}`,
+  });
+  return [
+    prop("veshan_fountain", "fountain", {
+      flow: { fps: FLOW.fps, loop: true, frames: Array.from({ length: FLOW.frames }, (_, i) => () => veshanFountain(i)) },
+    }),
+    prop("veshan_shrine", "shrine", { default: still(veshanShrine) }),
+    prop("veshan_shaft", "dryShaft", { default: still(dryShaft) }),
+    prop("veshan_dovecote", "dovecote", { default: still(veshanDovecote) }),
+  ];
+}
+// ── end FS-R1SG7 props ──
+
+// ── FS-R1SG7 §J R42 (I-R1SG7-2): the adobe hut kit ──────────────────────────────────
+
+/**
+ * Ain Veshan's houses (FS-R1SG7 §J R42; models/adobe.js), on their own scene-scoped group, `adobe`,
+ * so every existing atlas keeps its bytes: every piece of the town house (architecture's walls,
+ * posts and roof; building's exteriors, door heads and gables) baked again by its own builder in
+ * `ADOBE_SKIN`, named `adobe_` + the timber piece's name, with its kinds, seeds, animations and
+ * lights, so each frames and anchors as its twin and the wall cutter, planRoof and planGables lay
+ * it unchanged. No chimney: the town's roof set names none for these houses.
+ */
+function adobeSheets() {
+  const sheet = (name, file, fn, animations, opts = {}) => ({
+    name: `adobe_${name}`,
+    group: "adobe",
+    kind: "prop",
+    animations,
+    source: `authored: tools/bake/page/models/${file}#${fn}`,
+    ...opts,
+  });
+  const S = ADOBE_SKIN;
+  const sheets = [];
+  for (const [height, H] of [
+    ["back", WALL_BACK],
+    ["front", WALL_FRONT],
+  ])
+    for (const variant of ["plain", "brace", "window", "torch"])
+      for (const axis of ["x", "y"]) {
+        const light = WALL_LIGHTS[height][variant];
+        sheets.push(
+          sheet(
+            `wall_${height}_${variant}_${axis}`,
+            "architecture.js",
+            "wallPiece",
+            { variants: still(...[1, 6].map((seed) => () => wallPiece(H, variant, axis, seed + (H > 2 ? 0 : 2), S))) },
+            { light: light && { ...light, at: onAxis(light.at, axis) }, ...PAINTED_SHADOW },
+          ),
+        );
+      }
+  for (const [height, H] of [
+    ["back", WALL_BACK],
+    ["front", WALL_FRONT],
+  ])
+    sheets.push(sheet(`post_${height}`, "architecture.js", "post", { default: still(() => post(H, S)) }, PAINTED_SHADOW));
+  for (const axis of ["x", "y"]) {
+    for (const variant of ["plain", "brace", "window"])
+      sheets.push(
+        sheet(
+          `wall_exterior_${variant}_${axis}`,
+          "building.js",
+          "timberExterior",
+          { variants: still(...[2, 7].map((seed) => () => timberExterior(variant, axis, seed, S))) },
+          PAINTED_SHADOW,
+        ),
+      );
+    sheets.push(sheet(`door_head_${axis}`, "building.js", "doorHead", { default: still(() => doorHead("timber", axis, S)) }, PAINTED_SHADOW));
+  }
+  // the thatch: laid on the walls, which carry their own shading, so no ground shadow
+  sheets.push(
+    sheet("roof_slope", "architecture.js", "roofSlope", Object.fromEntries(["s", "e", "n", "w"].map((f) => [f, still(() => roofSlope(f, S))])), { shadow: false }),
+    sheet("roof_ridge", "architecture.js", "roofRidge", Object.fromEntries(["x", "y"].map((a) => [a, still(() => roofRidge(a, S))])), { shadow: false }),
+    ...[
+      ["x", ["s", "n"]],
+      ["y", ["e", "w"]],
+    ].map(([axis, halves]) =>
+      sheet(`roof_gable_${axis}`, "building.js", "timberGable", Object.fromEntries(halves.map((h) => [h, still(() => timberGable(axis, h, S))])), { shadow: false }),
+    ),
+  );
+  return sheets;
+}
+// ── end FS-R1SG7 adobe ──
+
+// ── FS-R1SG7 §J R43 (I-R1SG7-3): Ain Veshan's folk ──
+/**
+ * The town's folk: the robe build in its sand, indigo and ochre palettes and Tamsa, the Keeper of
+ * the Spring, in the folk group on a page after the committed folk pages (`appendPage` tier 2), so
+ * folk-0 and folk-1 keep their bytes. Last in the catalogue, so every folk sheet before them bakes
+ * as it did.
+ */
+function desertFolkSheets() {
+  return DESERT_FOLK.map((c) => ({
+    name: c.sheet,
+    group: c.group,
+    kind: "character",
+    build: c.build,
+    animations: c.animations,
+    appendPage: c.appendPage,
+    source: `authored: tools/bake/page/characters/folk.js#${c.fn}`,
+  }));
+}
+// ── end FS-R1SG7 folk ──
+
 export const CATALOGUE = [
   ...groundSheets(),
   ...natureSheets(),
@@ -1545,4 +1726,13 @@ export const CATALOGUE = [
   ...barrensSheets(),
   ...castleExteriorSheets(),
   ...castleSheets(),
+  // FS-J08ZC §E R27–R29: the wild edge's new pieces, each on its own group
+  ...wildSandstoneSheets(),
+  ...wildNorthAndHillSheets(),
+  // FS-R1SG7 §J R41: Ain Veshan's props, on their own group
+  ...veshanSheets(),
+  // FS-R1SG7 §J R42: Ain Veshan's adobe hut kit, on its own group
+  ...adobeSheets(),
+  // FS-R1SG7 §J R43: Ain Veshan's folk, on a folk page of their own
+  ...desertFolkSheets(),
 ].map((s) => ({ licence: LICENCE, ...s }));

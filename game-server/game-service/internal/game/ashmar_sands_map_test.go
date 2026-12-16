@@ -13,7 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// FS-RSRDG §A R1–R9, §G R45, §H.1. I-RSRDG-2, I-RSRDG-3.
+// FS-RSRDG §A R1–R9, §G R45, §H.1. I-RSRDG-2, I-RSRDG-3. The cleft and its
+// gate to Ain Veshan: FS-R1SG7 §B R6–R8, I-R1SG7-5.
 
 // sandsLayoutOf is the Sands' hand-laid layout, which never fails to build.
 func sandsLayoutOf(t *testing.T) FieldLayout {
@@ -83,11 +84,12 @@ func TestAshmarSands_TheNorthGateLeadsToTheRoad(t *testing.T) {
 // point at (900, 2700), the Scribe-Priest's east door at (5100, 2300), then
 // the Nine Kings' far south door at (3000, 4500), each on open sand, to its
 // tomb's first level, arriving 160 px south of it, outside its range and
-// inside the map. R4; §B R12. I-RSRDG-6, -7, -8.
+// inside the map; the cleft's gate to Ain Veshan after them. R4; §B R12.
+// I-RSRDG-6, -7, -8.
 func TestAshmarSands_TheDoorsLeadToTheirTombs(t *testing.T) {
 	sands := AshmarSands()
 
-	require.Len(t, sands.Gates, 4, "the north gate, the west door, the east door and the south door")
+	require.Len(t, sands.Gates, 5, "the north gate, the west door, the east door, the south door and the cleft's gate")
 	assert.Equal(t, FieldGate{
 		At: FieldPoint{X: 900, Y: 2700}, Range: constants.FieldEntranceRange,
 		Destination: FieldGateTo(FieldTombVeiledQueen), Arrival: FieldPoint{X: 900, Y: 2860},
@@ -100,7 +102,7 @@ func TestAshmarSands_TheDoorsLeadToTheirTombs(t *testing.T) {
 		At: FieldPoint{X: 3000, Y: 4500}, Range: constants.FieldEntranceRange,
 		Destination: FieldGateTo(FieldTombNineKings1), Arrival: FieldPoint{X: 3000, Y: 4660},
 	}, sands.Gates[3], "the south door")
-	for i, door := range sands.Gates[1:] {
+	for i, door := range sands.Gates[1:4] {
 		assert.Equal(t, ashmarSandsTombs[i].Door, door.At)
 		assert.Greater(t, math.Hypot(door.Arrival.X-door.At.X, door.Arrival.Y-door.At.Y), door.Range, "arriving is not standing at the door")
 		assert.False(t, insideObstacle(sandsLayoutOf(t), door.At.X, door.At.Y), "the door stands on open sand")
@@ -132,6 +134,38 @@ func TestAshmarSands_ACrossingFromTheRoadAndBack(t *testing.T) {
 	assert.Equal(t, began, journey.ID)
 	x, y = positionOf(t, body)
 	assert.Equal(t, wayfarersRoadSouthArrival, FieldPoint{X: x, Y: y}, "set down at the Road's south arrival")
+}
+
+// The cleft's gate, at (5240, 4140) in the far south-east, to Ain Veshan: its
+// arrival (5240, 3980) in the cleft's mouth, outside its range; the cleft
+// stamped on the gate point; no keep-out within the gate's range or over its
+// arrival; and the gate at least AshmarSandsCleftTombClearance from every
+// tomb door, so it is never come upon on the way to a tomb. The spawn
+// exclusion and the flood from the origin hold its arrival too, through
+// sandsArrivals. FS-R1SG7 §B R6–R8.
+func TestAshmarSands_CleftGateKeepsFromTheTombs(t *testing.T) {
+	sands := AshmarSands()
+	layout := sandsLayoutOf(t)
+
+	cleft, ok := sands.GateTo(FieldGateTo(FieldAinVeshan))
+	require.True(t, ok, "the Sands has a gate to Ain Veshan")
+	assert.Equal(t, FieldGate{
+		At: FieldPoint{X: 5240, Y: 4140}, Range: constants.FieldEntranceRange,
+		Destination: FieldGateTo(FieldAinVeshan), Arrival: FieldPoint{X: 5240, Y: 3980},
+	}, cleft)
+	assert.Greater(t, math.Hypot(cleft.Arrival.X-cleft.At.X, cleft.Arrival.Y-cleft.At.Y), cleft.Range, "arriving is not standing at the gate")
+	assert.Contains(t, ashmarSandsStamps(), PlacedStamp{Stamp: StampCleft, At: cleft.At}, "the cleft laid on its gate")
+
+	for _, o := range layout.Obstacles {
+		assert.Greater(t, obstacleBox(o).distanceTo(cleft.At.X, cleft.At.Y), cleft.Range, "the keep-out %+v in the gate's range", o)
+		assert.Greater(t, obstacleBox(o).distanceTo(cleft.Arrival.X, cleft.Arrival.Y), constants.PlayerRadius, "the keep-out %+v over the arrival", o)
+	}
+
+	assert.Equal(t, 1800.0, AshmarSandsCleftTombClearance)
+	for _, tomb := range ashmarSandsTombs {
+		assert.GreaterOrEqual(t, math.Hypot(cleft.At.X-tomb.Door.X, cleft.At.Y-tomb.Door.Y), AshmarSandsCleftTombClearance,
+			"the cleft by the door of the tomb with %s", tomb.Stele)
+	}
 }
 
 // Fixed and laid from placed desert stamps, the dune cluster many times: two
@@ -179,11 +213,13 @@ func TestAshmarSands_KeepOutsAndDressingWithinTheirBudgets(t *testing.T) {
 	sandsKinds := []components.WallDressing{
 		components.WallDressingOutcrop, components.WallDressingStatue, components.WallDressingObelisk,
 		components.WallDressingStele, components.WallDressingMastaba, components.WallDressingWater, components.WallDressingPalm,
+		components.WallDressingCliff,
 	}
 	for kind, n := range kinds {
 		assert.Contains(t, sandsKinds, kind, "%d keep-outs of a kind the Sands does not lay", n)
 	}
 	assert.Equal(t, 3, kinds[components.WallDressingMastaba], "three mastabas")
+	assert.Equal(t, 3, kinds[components.WallDressingCliff], "the cleft's two flanks and its back (FS-R1SG7 §B R7)")
 
 	looks := map[FieldDressingLook]int{}
 	for _, d := range layout.Dressing {
@@ -197,13 +233,13 @@ func TestAshmarSands_KeepOutsAndDressingWithinTheirBudgets(t *testing.T) {
 }
 
 // sandsArrivals is every arrival point the Sands will set a body down at: the
-// north gate's and each mastaba's.
+// north gate's, each mastaba's and the cleft's.
 func sandsArrivals() []FieldPoint {
 	arrivals := []FieldPoint{AshmarSands().Origin}
 	for _, tomb := range ashmarSandsTombs {
 		arrivals = append(arrivals, MastabaArrival(tomb.Door))
 	}
-	return arrivals
+	return append(arrivals, ashmarSandsCleftArrival)
 }
 
 // The three tombs: the Veiled Queen's door west at (900, 2700), the
@@ -220,7 +256,7 @@ func TestAshmarSands_TombsAndOasisStandWhereTheyShould(t *testing.T) {
 		"sands_stele_scribe": {X: 5100, Y: 2300},
 		"sands_stele_nine":   {X: 3000, Y: 4500},
 	}, doors)
-	assert.ElementsMatch(t, []FieldPoint{{X: 3000, Y: 240}, {X: 900, Y: 2860}, {X: 5100, Y: 2460}, {X: 3000, Y: 4660}}, sandsArrivals())
+	assert.ElementsMatch(t, []FieldPoint{{X: 3000, Y: 240}, {X: 900, Y: 2860}, {X: 5100, Y: 2460}, {X: 3000, Y: 4660}, {X: 5240, Y: 3980}}, sandsArrivals())
 
 	assert.Equal(t, FieldPoint{X: 3000, Y: 1300}, ashmarSandsOasis)
 	layout := sandsLayoutOf(t)

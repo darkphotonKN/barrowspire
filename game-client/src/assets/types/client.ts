@@ -360,6 +360,8 @@ export type FieldId =
   | "wayfarers_road"
   // the roadless desert south of the Road (FS-RSRDG §A R1)
   | "ashmar_sands"
+  // the forbidden oasis town in the Sands' far south-east, reached through a hidden cleft (FS-R1SG7 §A R1)
+  | "ain_veshan"
   // the bleak north round Castle Varnhold, north of the Road (FS-94CK3 §A)
   | "greywold_barrens"
   // Castle Varnhold's four floors, interiors entered from the Barrens (FS-94CK3 §A, §F)
