@@ -34,12 +34,21 @@ export const THICKET_DEPTH = 160;
 export const FRONT_SETBACK = 160;
 /** How near an edge a gate must lie to open a corridor in the wild edge, world px (R14). */
 export const GATE_EDGE = 120;
-/** The most a world plans (R16): standing pieces, and flat pieces (each tile of a patch one). */
-export const WILD_CAP = { standing: 1600, flat: 2400 } as const;
+/**
+ * The most a world plans (R16): standing pieces, and flat pieces (each tile of a patch one). A bound
+ * on cost, never on reach: every world's kit plans well under it (the Sands, the most, about 3 400
+ * standing; the Fen about 2 500 flat), so the wild runs on to the camera's limit. What a frame draws
+ * is held by the chunks ({@link WILD_SHOWN_MAX}); a hidden sprite costs a frame next to nothing.
+ */
+export const WILD_CAP = { standing: 5000, flat: 4000 } as const;
 /** The most standing pieces any camera position shows at the logical view (R17). */
 export const WILD_SHOWN_MAX = 400;
-/** The wild's floor (R12): this many standing pieces per square tile, from `at` world px out. */
-export const WILD_FLOOR = { density: 0.04, at: 960 } as const;
+/**
+ * The wild's floor (R12): this many standing pieces per square tile, from `at` world px (18 tiles)
+ * out. Reached by 18 tiles, not 24, so no camera position shows more than {@link WILD_SHOWN_MAX}
+ * once the wild runs on to the reach.
+ */
+export const WILD_FLOOR = { density: 0.04, at: 720 } as const;
 /**
  * The side of the chunks a wild edge's standing pieces are shown and hidden by, screen px (R17):
  * small enough that the view grown by one chunk never shows more than {@link WILD_SHOWN_MAX}.
@@ -480,7 +489,7 @@ export function planWildEdge(input: WildEdgeInput): WildEdgePlan {
   }
 
   return {
-    standing: thin(standing, caps.standing, (piece) => piece.band === "thicket"),
+    standing: thin(standing, caps.standing, (piece) => piece.band !== "wild"),
     flat: thin(planFlats(input, open), caps.flat, () => false),
   };
 }
@@ -530,7 +539,8 @@ function planFlats(input: WildEdgeInput, open: (p: Point) => boolean): WildFlat[
 }
 
 /**
- * Holds a plan to its cap (R16): the farthest pieces go first, never one `kept` marks (the thicket).
+ * Holds a plan to its cap (R16): the farthest pieces go first, never one `kept` marks (the thicket,
+ * and a kit's runs: a ridge or a wall thinned by plan order would lose a rank on some sides only).
  * The order of what stays is the plan's own.
  */
 function thin<P extends { past: number }>(pieces: P[], cap: number, kept: (piece: P) => boolean): P[] {

@@ -15,8 +15,8 @@ const WET = FEN_LOOK.stands.tint;
  * - **Low:** reeds most, then stumps and toadstools, in either band: the front thicket is a reed bed.
  * - **Black pools:** patches of the Fen's own bog water (`FEN_LOOK.fen.water`), laid flat in the
  *   ground (R9), untinted as its pools on the map; the wild's dusk alone sinks them black. A tile's
- *   radius, not the planner's 1.5: each pool a few tiles, so the flat cap (R16) carries them out to
- *   most of the camera's reach rather than spending it all within the first 600 px.
+ *   radius, not the planner's 1.5: each pool a few tiles, so many small pools lie out to the
+ *   camera's reach, well under the flat cap (R16), rather than a few broad ones.
  *
  * No runs: the row names none, and on the north and west the groves are the wall already.
  */

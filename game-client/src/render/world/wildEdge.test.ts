@@ -199,18 +199,22 @@ describe("planWildEdge's cap (FS-J08ZC §C R16)", () => {
     console.info("wild edge counts with the fixture kit", counts);
   });
 
-  it("should thin the farthest pieces first, and never the thicket", () => {
-    const whole = planWildEdge(input({ ...HUB, caps: { standing: Infinity, flat: Infinity } }));
-    const thicket = whole.standing.filter((p) => p.band === "thicket").length;
-    const cap = thicket + 50;
+  it("should thin the farthest pieces first, and never the thicket nor a run", () => {
+    // a run laid deep, among the farthest of the wild: a zone's ridge or wall is never thinned (R22)
+    const kit: EdgeKit = { ...KIT, runs: [{ side: "w", sheet: "ridge", pitch: 80, depth: 700 }] };
+    const whole = planWildEdge(input({ ...HUB, kit, caps: { standing: Infinity, flat: Infinity } }));
+    const held = whole.standing.filter((p) => p.band !== "wild").length;
+    const run = whole.standing.filter((p) => p.band === "run").length;
+    expect(run).toBeGreaterThan(10);
+    const cap = held + 50;
     expect(whole.standing.length).toBeGreaterThan(cap);
-    const capped = planWildEdge(input({ ...HUB, caps: { standing: cap, flat: Infinity } }));
+    const capped = planWildEdge(input({ ...HUB, kit, caps: { standing: cap, flat: Infinity } }));
     expect(capped.standing).toHaveLength(cap);
-    expect(capped.standing.filter((p) => p.band === "thicket")).toHaveLength(thicket);
+    expect(capped.standing.filter((p) => p.band !== "wild")).toEqual(whole.standing.filter((p) => p.band !== "wild"));
     const key = (p: { at: Point }) => `${p.at.x},${p.at.y}`;
     const kept = new Set(capped.standing.map(key));
     const gone = whole.standing.filter((p) => !kept.has(key(p)));
-    const farthestKept = Math.max(...capped.standing.filter((p) => p.band !== "thicket").map((p) => p.past));
+    const farthestKept = Math.max(...capped.standing.filter((p) => p.band === "wild").map((p) => p.past));
     for (const p of gone) expect(p.past).toBeGreaterThanOrEqual(farthestKept);
   });
 });

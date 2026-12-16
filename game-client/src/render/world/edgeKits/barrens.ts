@@ -21,14 +21,15 @@ const DEAD_PINE = atValue(mix(BARROW_HEX.slateLight, BARROW_HEX.frost, 0.2), 0.8
  *   as `rock` until baked. A planner piece falls back one sheet only (R20), so the mountain's
  *   stand-in is the rock the crags stand in as, not the crag itself.
  *
- * Both stand close behind the thicket: a plan held to its cap thins the farthest pieces first (R16),
- * runs among them, so a wall laid deeper would be thinned away on a world this size.
+ * Both stand close behind the thicket, the mountains a crag's depth behind the crags so the crags
+ * stand at their foot. A plan held to its cap never thins a run (R16), so the wall stands whole
+ * however far out the wild runs.
  *
  * North pieces stand behind the map on screen and sort behind it by their foot (R13): any height.
  */
 const WALL: EdgeRun[] = [
   { side: "n", sheet: "wild_crag", standIn: "rock", pitch: 64, depth: THICKET_DEPTH + 30, tint: COLD_STONE },
-  { side: "n", sheet: "wild_mountain", standIn: "rock", pitch: 280, depth: THICKET_DEPTH + 80, tint: COLD_STONE },
+  { side: "n", sheet: "wild_mountain", standIn: "rock", pitch: 280, depth: THICKET_DEPTH + 120, tint: COLD_STONE },
 ];
 
 /**
