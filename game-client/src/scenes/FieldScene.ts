@@ -94,7 +94,7 @@ import {
   type WildEdgePlan,
 } from "@/render/world";
 import type { ChunkVisibility } from "@/render/world/chunks";
-import { clearOfHuts, hutGround, hutKitOf, planHutKit, planHutStilts, type HutStilts } from "@/render/world/hutKit";
+import { clearOfHuts, hutGround, hutKitOf, hutLookOf, planHutKit, planHutStilts, type HutStilts } from "@/render/world/hutKit";
 import { GROUND_DEPTH } from "@/render/world/scene";
 import { CastleWalls } from "@/render/world/castleWalls";
 import { CASTLE_CELLS } from "@/render/world/castleDressing";
@@ -1952,6 +1952,8 @@ export class FieldScene extends Phaser.Scene {
       ground: this.groundLayer,
       lightMap: this.lightMap,
       occluders: this.occluders,
+      // the field's own house look once its sheets are baked (Ain Veshan's adobe), the town's timber until then
+      look: () => hutLookOf(this.field, (sheet) => this.art.has(sheet)),
       // the field's own kit; its own sheets once baked, their stand-ins until then
       dressing: ({ house, gaps, wall }) =>
         planHutKit(house, gaps[0], wall, { kit: hutKitOf(this.field), baked: (sheet) => this.art.has(sheet) }),
