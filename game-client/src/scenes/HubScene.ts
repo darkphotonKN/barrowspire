@@ -4,7 +4,7 @@ import { ActionType } from "@/assets/types/client";
 import { useGameStore } from "@/stores/gameStore";
 import { isLeader, partyPopupArrived, usePartyStore, type PartyNoticePayload, type PartyUpdatePayload } from "@/stores/partyStore";
 import { useAuthStore } from "@/stores/authStore";
-import { CANVAS_FONT, palette, rgba, shade, toCss } from "@/utils/canvasPalette";
+import { CANVAS_FONT, palette, rgba, toCss } from "@/utils/canvasPalette";
 import { socketManager } from "@/utils/class/SocketManager";
 import {
   ClientGameState,
@@ -139,6 +139,7 @@ import {
   HUB_GATE_DRESSING,
   HUB_HEARTH,
   HUB_KEEP_OUT,
+  HUB_MEADOWS_DAYLIGHT,
   HUB_PATHS,
   HUB_SIZE,
   HUB_SPIRE_FACADE,
@@ -146,6 +147,7 @@ import {
   HUB_WASHING_LINE,
   HUB_WILD_KEEP_CLEAR,
   HUB_WELL,
+  beyondEdgeTint,
   fenceSegments,
   type PropSpot,
 } from "@/render/world/hubKeepOut";
@@ -292,16 +294,6 @@ const GRASS: [number, number][] = [
   // (FS-S7HGK R1, R17; 2026-12-12): beside it, before it and behind it, clear of the chapel lane
   [850, 997], [925, 1030], [910, 915],
 ];
-/**
- * Daylight over the road east (FS-0XMCP R18): the ground beyond the Meadows gate is lighter, a
- * pale steady pool on the light-map where the road leaves the hub. Not amber: nothing to act on.
- */
-const MEADOWS_DAYLIGHT = { at: { x: 2120, y: 365 }, radius: 320, intensity: 0.5 } as const;
-/**
- * Trees past the edge darken toward pitch with depth (FS-0XMCP R18, "into the dark"): the tint
- * reaches its darkest, `most`, `over` world px past the edge.
- */
-const EDGE_DUSK = { over: 330, most: 0.75 } as const;
 
 /** The baked trees the hub's tree spots choose between, by a hash of the spot. */
 const TREE_SHEETS = ["tree_oak", "tree_pine", "tree_oak_autumn"];
@@ -2117,15 +2109,14 @@ export class HubScene extends Phaser.Scene {
    */
   private dressTheGates(dress: (spot: PropSpot) => boolean, skip: (sheet: string) => void): void {
     for (const spot of HUB_GATE_DRESSING) dress(spot);
-    // past the edge the trees go darker the deeper they stand, into the dark beyond the map
+    // past the edge the trees go darker the deeper they stand, as the wild edge does (FS-J08ZC R31)
     for (const spot of HUB_BEYOND_EDGE) {
       if (!this.art.has(spot.sheet)) {
         skip(spot.sheet);
         continue;
       }
       const { sprite } = addProp(this, this.art, spot.sheet, spot.at, { index: spot.index });
-      const past = Math.max(-spot.at.x, spot.at.x - HUB_SIZE.width, -spot.at.y, spot.at.y - HUB_SIZE.height, 0);
-      sprite.setTint(shade(BARROW_HEX.vellum, Math.min(EDGE_DUSK.most, past / EDGE_DUSK.over)));
+      sprite.setTint(beyondEdgeTint(spot.at));
       if (spot.tall) this.occluders.add([sprite]);
       this.outdoors.push({ parts: [sprite], at: spot.at });
     }
@@ -2138,18 +2129,18 @@ export class HubScene extends Phaser.Scene {
       if (light) this.addOutdoorLight(light, facade.at);
     } else skip(facade.sheet);
 
-    const day = worldToScreen(MEADOWS_DAYLIGHT.at.x, MEADOWS_DAYLIGHT.at.y);
+    const day = worldToScreen(HUB_MEADOWS_DAYLIGHT.at.x, HUB_MEADOWS_DAYLIGHT.at.y);
     this.addOutdoorLight(
       {
         x: day.x,
         y: day.y,
-        radius: MEADOWS_DAYLIGHT.radius,
+        radius: HUB_MEADOWS_DAYLIGHT.radius,
         color: BARROW_HEX.vellum,
-        intensity: MEADOWS_DAYLIGHT.intensity,
+        intensity: HUB_MEADOWS_DAYLIGHT.intensity,
         flicker: 0,
         seed: 0,
       },
-      MEADOWS_DAYLIGHT.at,
+      HUB_MEADOWS_DAYLIGHT.at,
     );
   }
 

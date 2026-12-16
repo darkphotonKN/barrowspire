@@ -10,8 +10,10 @@
  */
 
 // by path, not the barrel: the barrel pulls in the Phaser drawing helpers
-import { WORLD_PX_PER_TILE, type Point, type Rect } from "@/render/iso/projection";
+import { WORLD_PX_PER_TILE, screenToWorld, worldToScreen, type Point, type Rect } from "@/render/iso/projection";
 import type { WallState } from "@/types/gameState";
+import { pastEdge, wildDuskShade } from "./ground";
+import type { FrameSize } from "./wildEdge";
 
 /**
  * The hub's size in world px: game-service's HubMapWidth × HubMapHeight, grown south for the
@@ -304,8 +306,9 @@ export const HUB_GATE_DRESSING: PropSpot[] = [
 
 /**
  * Dressing drawn beyond the map's edge (FS-0XMCP R11, R18, D12), where nobody walks: the forest
- * thickening into the dark past the west trail's mouth. Each clears the gates' ranges and the
- * trail running on past the edge (K8); none needs collision.
+ * thickening past the west trail's mouth, darkening as the wild edge round it does (FS-J08ZC R31,
+ * {@link beyondEdgeTint}). Each clears the gates' ranges and the trail running on past the edge
+ * (K8); none needs collision.
  */
 export const HUB_BEYOND_EDGE: PropSpot[] = [
   // south of the trail as it leaves (y 580)
@@ -348,19 +351,34 @@ export const HUB_APRONS = [
 ] as const;
 
 /**
- * What the hub's wild edge keeps its standing feet out of (FS-J08ZC §C R15): the town's own dressing
- * past its edge. Empty until I-J08ZC-5 builds it (the aprons, the Spire facade's footprint and frame,
- * the east road's fences, the daylight pool, the old trees' radii); HubScene already plans with it.
- */
-export const HUB_WILD_KEEP_CLEAR: readonly Rect[] = [];
-
-/**
  * The Spire's entrance (FS-0XMCP R15–R17): one baked prop beyond the north edge, its origin the
  * foot of the great door's threshold, centred on the Spire gate. Its steps run down to the edge.
  * It is the gate's own building, so the keep-out rule does not apply to it; it sorts behind
  * everything in the hub (HubScene), since nothing walkable lies north of it.
  */
 export const HUB_SPIRE_FACADE: PropSpot = { sheet: "spire_facade", at: { x: 1000, y: -60 }, r: 0 };
+
+/**
+ * The facade's frame as drawn, screen px: the baked `spire_facade` sheet's, which
+ * `hubKeepOut.test.ts` holds it to. Tall enough that the camera's reach cuts its tower off
+ * (FS-0XMCP R16), and the screen the wild edge keeps its feet out of (FS-J08ZC R15).
+ */
+export const HUB_SPIRE_FACADE_FRAME: FrameSize = { width: 508, height: 736, anchor: { x: 141 / 508, y: 649 / 736 } };
+
+/**
+ * Daylight over the road east (FS-0XMCP R18): the ground beyond the Meadows gate is lighter, a
+ * pale steady pool on the light-map where the road leaves the hub; its radius is screen px. Not
+ * amber: nothing to act on.
+ */
+export const HUB_MEADOWS_DAYLIGHT = { at: { x: 2120, y: 365 }, radius: 320, intensity: 0.5 } as const;
+
+/**
+ * The multiply over an old tree past the edge (FS-J08ZC R31): the wild edge's own dusk at its
+ * foot, as a wild piece of a kit with no tint takes, so all of the hub's wilderness darkens alike.
+ */
+export function beyondEdgeTint(at: Point): number {
+  return wildDuskShade(pastEdge(at, HUB_SIZE.width, HUB_SIZE.height));
+}
 
 /** A footprint: the square `± r` swept from `from` to `to` (one point for a single prop). */
 export interface Footprint {
@@ -480,3 +498,59 @@ export function fenceSegments(run: FenceRun): { segments: FenceSegment[]; posts:
     });
   return { segments, posts: [run.at, endOf(run)] };
 }
+
+/** How far round an old tree's foot the wild edge stands nothing, world px: its crown. */
+const TREE_CROWN = 60;
+
+/**
+ * World rects, a tile deep each, that together hold every world point whose foot lies in the
+ * screen rect `r`: a screen rect is a slanted square in the world, so it is covered in slices.
+ * Each slice may run a little past the slanted sides, never short of them.
+ */
+function screenRectCover(r: Rect): Rect[] {
+  // a screen x fixes x − y, a screen y fixes x + y
+  const u = (sx: number) => {
+    const p = screenToWorld(sx, 0);
+    return p.x - p.y;
+  };
+  const v = (sy: number) => {
+    const p = screenToWorld(0, sy);
+    return p.x + p.y;
+  };
+  const [u0, u1, v0, v1] = [u(r.x), u(r.x + r.width), v(r.y), v(r.y + r.height)];
+  const out: Rect[] = [];
+  for (let y0 = Math.floor((v0 - u1) / 2 / T) * T; y0 < (v1 - u0) / 2; y0 += T) {
+    const y1 = y0 + T;
+    // over the slice, x lies within [max(u0 + y, v0 − y), min(u1 + y, v1 − y)]
+    const x0 = Math.max(u0 + y0, v0 - y1);
+    const x1 = Math.min(u1 + y1, v1 - y0);
+    if (x0 <= x1) out.push({ x: x0, y: y0, width: x1 - x0, height: T });
+  }
+  return out;
+}
+
+/** The screen rect a light's radius, or a frame stood on a foot, covers. */
+function frameOn(frame: FrameSize, at: Point): Rect {
+  const s = worldToScreen(at.x, at.y);
+  return { x: s.x - frame.anchor.x * frame.width, y: s.y - frame.anchor.y * frame.height, width: frame.width, height: frame.height };
+}
+
+/**
+ * What the hub's wild edge keeps its standing feet out of (FS-J08ZC §C R15): the town's own dressing
+ * past its edge. Each gate's apron, where its trodden ground fades; the Spire facade's footprint and
+ * drawn frame (its foot lies inside the frame), so no wild tree stands over the gate's own building;
+ * the east road's fences; the daylight pool's bright core, within half its radius, where the road
+ * leaves for the meadows; and a crown round each old tree past the west edge.
+ */
+export const HUB_WILD_KEEP_CLEAR: readonly Rect[] = [
+  ...HUB_APRONS.map(({ x, y, width, height }) => ({ x, y, width, height })),
+  ...screenRectCover(frameOn(HUB_SPIRE_FACADE_FRAME, HUB_SPIRE_FACADE.at)),
+  ...HUB_BEYOND_EDGE_FENCES.map((run) => rectOf(fenceFootprint(run))),
+  ...screenRectCover(
+    frameOn(
+      { width: HUB_MEADOWS_DAYLIGHT.radius, height: HUB_MEADOWS_DAYLIGHT.radius, anchor: { x: 0.5, y: 0.5 } },
+      HUB_MEADOWS_DAYLIGHT.at,
+    ),
+  ),
+  ...HUB_BEYOND_EDGE.map(({ at }) => ({ x: at.x - TREE_CROWN, y: at.y - TREE_CROWN, width: 2 * TREE_CROWN, height: 2 * TREE_CROWN })),
+];
