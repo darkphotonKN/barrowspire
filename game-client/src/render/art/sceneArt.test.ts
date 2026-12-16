@@ -91,7 +91,7 @@ describe("the scene art table (FS-C4JWH §A)", () => {
   it("should give each field its own groups, and an unknown field gentle_meadows' (R5)", () => {
     expect(fieldArt("gentle_meadows")).toEqual(["wildlife", "folk"]);
     expect(fieldArt("forlorn_fen")).toEqual(["fodder", "fen", "fen_dead", "folk"]);
-    expect(fieldArt("ashmar_sands")).toEqual(["folk", "desert", "sands"]);
+    expect(fieldArt("ashmar_sands")).toEqual(["folk", "desert", "sands", "wilds_sandstone"]);
     expect(fieldArt("wayfarers_road")).toEqual(["wildlife", "folk", "road", "bandits"]);
     expect(fieldArt("greywold_barrens")).toEqual(["fodder", "creatures", "barrens_kit", "castle_exterior", "folk", "road", "undead_knight"]);
     expect(fieldArt("varnhold_hall")).toEqual(["castle", "undead_knight"]);

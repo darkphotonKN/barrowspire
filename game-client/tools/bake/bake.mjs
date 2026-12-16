@@ -126,7 +126,8 @@ async function launch() {
  * then the Forlorn Fen's kit (FS-T1V3G §C R28), then the town buildings' furniture and fittings (FS-B0H2D §G R30), then the building exteriors
  * (FS-9PN7X §F.1), then the enlarged Inn's great hall and taproom, then the chapel and its graveyard
  * (FS-R4MYX §H R36), then the sealed floor's props (FS-5FZ4J §K R57), then the Greywold Barrens' props
- * and Castle Varnhold's pieces (FS-94CK3 §J R52, R55–R57), then the icons of the
+ * and Castle Varnhold's pieces (FS-94CK3 §J R52, R55–R57), then the wild edge's new pieces (FS-J08ZC
+ * §E R29), then the icons of the
  * wandering merchant's wares (FS-9JV5K §G R26; he is in the cast, in eight facings).
  */
 const reviewSheets = (sheets) => [
@@ -149,6 +150,8 @@ const reviewSheets = (sheets) => [
   // FS-94CK3: the Greywold Barrens' props and Castle Varnhold's exterior and dressing (the
   // Gatewarden and the knights, in eight facings, are in the cast above)
   ...sheets.filter((x) => ["barrens_kit", "castle_exterior", "castle"].includes(x.group) && x.directions !== 8),
+  // FS-J08ZC §E R29: the wild edge's new pieces, every `wilds_*` group
+  ...sheets.filter((x) => x.group.startsWith("wilds_")),
   ...sheets.filter((x) => WARE_ICONS.includes(x.name)),
 ];
 

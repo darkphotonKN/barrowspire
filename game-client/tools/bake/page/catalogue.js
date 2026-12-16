@@ -158,7 +158,8 @@ import {
 import { chapelTower } from "./models/chapelTower.js";
 import { WISP, WISP_LIGHT_OFFSET, drownedSaint, drownedTree, fallenBell, reeds, wisp } from "./models/fen.js";
 // FS-RSRDG §F R39, R40 (I-RSRDG-12, I-RSRDG-13): the Ashmar Sands' desert kit and the tombs' kit
-import { bleachedBones, dune, duneRipple, halfBuriedStatue, mastaba, obelisk, outcrop, palm, reeds as desertReeds, scrub, stele } from "./models/desert.js";
+// and FS-J08ZC §E R27 (I-J08ZC-1): the wild edge's sandstone, the mesa and the cliff
+import { bleachedBones, dune, duneRipple, halfBuriedStatue, mastaba, obelisk, outcrop, palm, reeds as desertReeds, scrub, stele, wildCliff, wildMesa } from "./models/desert.js";
 import { SARCOPHAGUS_OPENING, burialUrn, canopicJars, glyphSlab, goldHeap, sarcophagus, tombPost, tombRubble, tombWall } from "./models/tomb.js";
 import { CAST } from "./characters/cast.js";
 import { FOLK, MERCHANT } from "./characters/folk.js";
@@ -1504,6 +1505,32 @@ function castleSheets() {
 }
 // ── end FS-94CK3 sheets ──
 
+// ── FS-J08ZC §E R27–R29 (I-J08ZC-1): the wild edge's sandstone ───────────────────
+
+/**
+ * The wild edge's sandstone (FS-J08ZC §E R27, R28; models/desert.js), packed on its own
+ * scene-scoped group, `wilds_sandstone`, so every existing atlas keeps its bytes and only the worlds
+ * that draw it load it. `wild_mesa`'s variants are a broad mesa, a tall one and a butte on its
+ * bench, picked by the client's hash. `wild_cliff` is a two-tile length (`WILD_CLIFF.span`) that
+ * joins its neighbours into a run: `x` runs along world x, its face to +y, `y` along world y, its
+ * face to +x, each in three variants that join any other. Nothing here is lit.
+ */
+function wildSandstoneSheets() {
+  const prop = (name, fn, animations) => ({
+    name,
+    group: "wilds_sandstone",
+    kind: "prop",
+    animations,
+    source: `authored: tools/bake/page/models/desert.js#${fn}`,
+  });
+  const cliffs = (axis) => still(...[1, 2, 3].map((s) => () => wildCliff(s, axis)));
+  return [
+    prop("wild_mesa", "wildMesa", { variants: still(...[1, 2, 3].map((s) => () => wildMesa(s))) }),
+    prop("wild_cliff", "wildCliff", { x: cliffs("x"), y: cliffs("y") }),
+  ];
+}
+// ── end FS-J08ZC sandstone ──
+
 export const CATALOGUE = [
   ...groundSheets(),
   ...natureSheets(),
@@ -1545,4 +1572,6 @@ export const CATALOGUE = [
   ...barrensSheets(),
   ...castleExteriorSheets(),
   ...castleSheets(),
+  // FS-J08ZC §E R27–R29: the wild edge's new pieces, each on its own group
+  ...wildSandstoneSheets(),
 ].map((s) => ({ licence: LICENCE, ...s }));

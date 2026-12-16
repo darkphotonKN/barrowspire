@@ -60,8 +60,9 @@ export const SCENE_ART = {
     // Ishra drawn as the town's folk (FS-RSRDG §G R45), its desert kit (§F R39), taken over from the
     // zone art baked ahead of it ({@link AWAITING_WORLD_ART}), and its own creatures, the husk, the
     // jackal and the dust ghost (§F R41, R44), met wherever the Sands is walked, so loaded with it as
-    // the Fen's dead are rather than fetched on demand
-    ashmar_sands: ["folk", "desert", "sands"],
+    // the Fen's dead are rather than fetched on demand; and the wild edge's sandstone, its mesas
+    // (FS-J08ZC §E R28)
+    ashmar_sands: ["folk", "desert", "sands", "wilds_sandstone"],
     // the zombie and the ghoul its fallen stand in as while `barrens` lands (VARNHOLD_ART); its
     // outdoor props and the castle's exterior pieces (FS-94CK3 §J R52, R57), baked ahead of it
     // ({@link AWAITING_WORLD_ART}), the Gatewarden's shade's sheet among them; the town's folk for his

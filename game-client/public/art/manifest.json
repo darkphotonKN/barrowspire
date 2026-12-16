@@ -1595,6 +1595,12 @@
       "height": 3824,
       "sha256": "b126b5db4cb74764f611dd733841b84649a65cf0e360560e5ba3ec019d65ae64"
     },
+    "wilds_sandstone-0": {
+      "image": "wilds_sandstone-0.png",
+      "width": 1264,
+      "height": 396,
+      "sha256": "06c9aab1f4d9c515d8c3d6f3c2a339c6becd0e97383046f0d7c7ded70780f848"
+    },
     "wizard-0": {
       "image": "wizard-0.png",
       "width": 1928,
@@ -1237960,6 +1237966,94 @@
         }
       },
       "source": "authored: tools/bake/page/models/town.js#well",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "wild_cliff": {
+      "atlas": "wilds_sandstone-0",
+      "frameWidth": 208,
+      "frameHeight": 183,
+      "anchor": {
+        "x": 0.41346153846153844,
+        "y": 0.7486338797814208
+      },
+      "directions": 1,
+      "animations": {
+        "x": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 2,
+                "y": 209
+              },
+              {
+                "x": 212,
+                "y": 209
+              },
+              {
+                "x": 422,
+                "y": 209
+              }
+            ]
+          ]
+        },
+        "y": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 632,
+                "y": 209
+              },
+              {
+                "x": 842,
+                "y": 209
+              },
+              {
+                "x": 1052,
+                "y": 209
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/desert.js#wildCliff",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "wild_mesa": {
+      "atlas": "wilds_sandstone-0",
+      "frameWidth": 263,
+      "frameHeight": 205,
+      "anchor": {
+        "x": 0.4714828897338403,
+        "y": 0.6731707317073171
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 2,
+                "y": 2
+              },
+              {
+                "x": 267,
+                "y": 2
+              },
+              {
+                "x": 532,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/desert.js#wildMesa",
       "licence": "Barrowspire original work (procedural, no third-party assets)"
     },
     "wildflowers": {
