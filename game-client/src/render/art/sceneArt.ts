@@ -204,7 +204,8 @@ export const ON_DEMAND_ART: readonly OnDemandGroup[] = [
  * by the field id the world will have (FS-94CK3 D19), for a world not yet in {@link FieldId}. Each
  * group is scene-scoped, so neither the boot download nor any scene holds it until its world does;
  * when a world's {@link SCENE_ART} row lands it takes its scene-preloaded groups over and its entry
- * here is struck (the coverage test fails until it is). None today. (The Sands' `desert` kit was here until its row took it over, and the Barrens'
+ * here is struck (the coverage test fails until it is). Ain Veshan's props wait here, `veshan` (FS-R1SG7
+ * §J R41), until the town's row lands (§G R27). (The Sands' `desert` kit was here until its row took it over, and the Barrens'
  * `barrens_kit`, its props and the Gatewarden's shade, and `castle_exterior`, the castle's walls,
  * towers, gatehouse, keep and roofs, until the Barrens' row took them; and the castle's `castle`, its
  * dressing and grand stairs, and `knight_lord`, Sir Corvane's sheet, until the castle floors' rows
@@ -212,7 +213,10 @@ export const ON_DEMAND_ART: readonly OnDemandGroup[] = [
  * `mummy_king`, the kings' one sheet, until the tomb levels' rows took them, each king's level the
  * mummy-king with it (I-RSRDG-10); the Sands' creatures' `sands` is the Sands' row's.)
  */
-export const AWAITING_WORLD_ART: Readonly<Record<string, SceneGroups>> = {};
+export const AWAITING_WORLD_ART: Readonly<Record<string, SceneGroups>> = {
+  // the fountain, Veshani's shrine, the dry shaft and the dovecote (FS-R1SG7 §J R41)
+  ain_veshan: ["veshan"],
+};
 
 /**
  * An NPC drawn from a group of his own, fetched on demand (ADR-0071 Decision 6, a table change):

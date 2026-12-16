@@ -1571,6 +1571,12 @@
       "height": 3684,
       "sha256": "c76577068d25a7a0e9f96e089e2f6a72e2bb64afb121e691308ba8fa693d2c5f"
     },
+    "veshan-0": {
+      "image": "veshan-0.png",
+      "width": 1924,
+      "height": 348,
+      "sha256": "7658677ab09827c0d1824932c8e55a86adc8c24865bb83a5470e8a744ced8ddd"
+    },
     "wight_archer-0": {
       "image": "wight_archer-0.png",
       "width": 2032,
@@ -1237012,6 +1237018,138 @@
         }
       },
       "source": "procedural: tools/bake/page/models/nature.js#pine",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "veshan_dovecote": {
+      "atlas": "veshan-0",
+      "frameWidth": 135,
+      "frameHeight": 163,
+      "anchor": {
+        "x": 0.2740740740740741,
+        "y": 0.8711656441717791
+      },
+      "directions": 1,
+      "animations": {
+        "default": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 2,
+                "y": 179
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/veshan.js#dovecote",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "veshan_fountain": {
+      "atlas": "veshan-0",
+      "frameWidth": 238,
+      "frameHeight": 175,
+      "anchor": {
+        "x": 0.4957983193277311,
+        "y": 0.6457142857142857
+      },
+      "directions": 1,
+      "animations": {
+        "flow": {
+          "fps": 8,
+          "loop": true,
+          "frames": [
+            [
+              {
+                "x": 2,
+                "y": 2
+              },
+              {
+                "x": 242,
+                "y": 2
+              },
+              {
+                "x": 482,
+                "y": 2
+              },
+              {
+                "x": 722,
+                "y": 2
+              },
+              {
+                "x": 962,
+                "y": 2
+              },
+              {
+                "x": 1202,
+                "y": 2
+              },
+              {
+                "x": 1442,
+                "y": 2
+              },
+              {
+                "x": 1682,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/veshan.js#fountain",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "veshan_shaft": {
+      "atlas": "veshan-0",
+      "frameWidth": 127,
+      "frameHeight": 97,
+      "anchor": {
+        "x": 0.4566929133858268,
+        "y": 0.6907216494845361
+      },
+      "directions": 1,
+      "animations": {
+        "default": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 314,
+                "y": 179
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/veshan.js#dryShaft",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "veshan_shrine": {
+      "atlas": "veshan-0",
+      "frameWidth": 173,
+      "frameHeight": 153,
+      "anchor": {
+        "x": 0.44508670520231214,
+        "y": 0.7320261437908496
+      },
+      "directions": 1,
+      "animations": {
+        "default": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 139,
+                "y": 179
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/veshan.js#shrine",
       "licence": "Barrowspire original work (procedural, no third-party assets)"
     },
     "wagon_broken": {

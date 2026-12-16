@@ -438,6 +438,24 @@ describe("the baked manifest (public/art/manifest.json)", () => {
       });
   });
 
+  // FS-R1SG7 §J R41: Ain Veshan's props on their own scene-scoped group, each authored in code, the
+  // fountain's water a looped run of frames
+  it("carries Ain Veshan's four props on group veshan, the fountain's flow looping", () => {
+    for (const [name, fn] of [
+      ["veshan_fountain", "fountain"],
+      ["veshan_shrine", "shrine"],
+      ["veshan_shaft", "dryShaft"],
+      ["veshan_dovecote", "dovecote"],
+    ]) {
+      expect(baked.sheets[name]?.atlas, name).toMatch(/^veshan-\d+$/);
+      expect(baked.sheets[name].source, name).toBe(`authored: tools/bake/page/models/veshan.js#${fn}`);
+    }
+    const flow = baked.sheets.veshan_fountain.animations.flow;
+    expect(flow.loop).toBe(true);
+    expect(flow.fps).toBeGreaterThan(0);
+    expect(flow.frames[0].length).toBeGreaterThanOrEqual(6);
+  });
+
   it("has a generic fallback icon", () => {
     expect(baked.sheets.icon_generic).toBeDefined();
   });

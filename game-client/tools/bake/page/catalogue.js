@@ -162,6 +162,8 @@ import { WISP, WISP_LIGHT_OFFSET, drownedSaint, drownedTree, fallenBell, reeds, 
 import { bleachedBones, dune, duneRipple, halfBuriedStatue, mastaba, obelisk, outcrop, palm, reeds as desertReeds, scrub, stele, wildCliff, wildMesa } from "./models/desert.js";
 // FS-J08ZC §E R27 (I-J08ZC-2): the wild edge's crag, mountain and hill
 import { wildCrag, wildHill, wildMountain } from "./models/wilds.js";
+// FS-R1SG7 §J R41 (I-R1SG7-1): Ain Veshan's props
+import { FLOW, dovecote as veshanDovecote, dryShaft, fountain as veshanFountain, shrine as veshanShrine } from "./models/veshan.js";
 import { SARCOPHAGUS_OPENING, burialUrn, canopicJars, glyphSlab, goldHeap, sarcophagus, tombPost, tombRubble, tombWall } from "./models/tomb.js";
 import { CAST } from "./characters/cast.js";
 import { FOLK, MERCHANT } from "./characters/folk.js";
@@ -1561,6 +1563,34 @@ function wildNorthAndHillSheets() {
 }
 // ── end FS-J08ZC north and hills ──
 
+// ── FS-R1SG7 §J R41 (I-R1SG7-1): Ain Veshan's props ─────────────────────────────────
+
+/**
+ * Ain Veshan's props (FS-R1SG7 §J R41; models/veshan.js), on their own scene-scoped group,
+ * `veshan`, so every existing atlas keeps its bytes. Each footprint is its keep-out (§C R10): the
+ * fountain 200 × 200 px, the shrine 120 × 70, the shaft 80 × 80, the dovecote 60 × 60. The fountain
+ * is only ever drawn moving: `flow`, its water spilling tier to tier, a loop of `FLOW.frames`. Nothing
+ * here is lit.
+ */
+function veshanSheets() {
+  const prop = (name, fn, animations) => ({
+    name,
+    group: "veshan",
+    kind: "prop",
+    animations,
+    source: `authored: tools/bake/page/models/veshan.js#${fn}`,
+  });
+  return [
+    prop("veshan_fountain", "fountain", {
+      flow: { fps: FLOW.fps, loop: true, frames: Array.from({ length: FLOW.frames }, (_, i) => () => veshanFountain(i)) },
+    }),
+    prop("veshan_shrine", "shrine", { default: still(veshanShrine) }),
+    prop("veshan_shaft", "dryShaft", { default: still(dryShaft) }),
+    prop("veshan_dovecote", "dovecote", { default: still(veshanDovecote) }),
+  ];
+}
+// ── end FS-R1SG7 props ──
+
 export const CATALOGUE = [
   ...groundSheets(),
   ...natureSheets(),
@@ -1605,4 +1635,6 @@ export const CATALOGUE = [
   // FS-J08ZC §E R27–R29: the wild edge's new pieces, each on its own group
   ...wildSandstoneSheets(),
   ...wildNorthAndHillSheets(),
+  // FS-R1SG7 §J R41: Ain Veshan's props, on their own group
+  ...veshanSheets(),
 ].map((s) => ({ licence: LICENCE, ...s }));
