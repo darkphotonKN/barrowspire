@@ -32,7 +32,7 @@ vi.mock("../materials.js", async () => {
 });
 
 const THREE = await import("three");
-const { FLOW, dovecote, dryShaft, fountain, shrine } = await import("./veshan.js");
+const { FLOW, dovecote, dryShaft, flowPhases, fountain, shrine } = await import("./veshan.js");
 
 /** Every vertex of a built model at or above the ground, in model space. */
 function vertices(obj) {
@@ -82,12 +82,23 @@ describe("Ain Veshan's props' footprints (FS-R1SG7 §J R41, §C R10)", () => {
 });
 
 describe("the fountain's flow (FS-R1SG7 §J R41)", () => {
-  // the water moves through one whole cycle over the run, so the last frame leads back to the first
-  it("should run about eight frames and come round: frame n is frame 0 again", () => {
+  it("should run about eight frames, each one moving the water", () => {
     expect(FLOW.frames).toBeGreaterThanOrEqual(6);
     expect(FLOW.frames).toBeLessThanOrEqual(10);
     const heights = (i) => vertices(fountain(i)).map((p) => Math.round(p.y * 1e4));
-    expect(heights(FLOW.frames)).toEqual(heights(0));
     expect(heights(1)).not.toEqual(heights(0));
+  });
+
+  // the last frame leads back to the first: one frame past the run, every motion of the water (the
+  // pools' rings and churn, the sheets' streaks, the spring's swell) stands where it stood at
+  // frame 0, a whole number of turns on, and none stands still
+  it("should come round: frame n is frame 0 again in every motion of the water", () => {
+    const [start, end] = [flowPhases(0), flowPhases(FLOW.frames)];
+    expect(Object.keys(end).sort()).toEqual(["churn", "counterChurn", "fineStreak", "rings", "streak", "swell"]);
+    for (const [motion, phase] of Object.entries(end)) {
+      const turns = phase - start[motion];
+      expect(Math.abs(turns - Math.round(turns)), motion).toBeLessThan(1e-9);
+      expect(Math.round(turns), motion).not.toBe(0);
+    }
   });
 });

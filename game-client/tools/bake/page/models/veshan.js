@@ -47,6 +47,22 @@ const ROPE = mix("vellumDark", "barrowBrown", 0.3);
 /** The fountain's loop: `frames` frames at `fps`, one whole cycle of the water (§J R41 `flow`). */
 export const FLOW = { frames: 8, fps: 8 };
 
+/**
+ * How many whole turns each motion of the water makes over the loop: the rings running out across
+ * a pool, the churn where a sheet strikes (two patterns turning against each other), a sheet's
+ * coarse and fine streaks, the spring's swell. A whole number each, so the loop closes.
+ */
+const TURNS = { rings: 1, churn: 1, counterChurn: 2, streak: 1, fineStreak: 2, swell: 1 };
+
+/**
+ * Where frame `i` stands in each motion, in turns (one turn is 2π of its wave): `i` is not wrapped,
+ * so frame `FLOW.frames` lies a whole number of turns on from frame 0 in every motion.
+ */
+export function flowPhases(i) {
+  const t = i / FLOW.frames;
+  return Object.fromEntries(Object.entries(TURNS).map(([k, n]) => [k, n * t]));
+}
+
 // ── Materials ────────────────────────────────────────────────────────────────────────
 
 let KIT = null;
@@ -78,9 +94,9 @@ function veshanMaterials() {
     fall: [],
   };
   for (let i = 0; i < FLOW.frames; i++) {
-    const t = i / FLOW.frames;
-    KIT.pool.push(waterMaterial(poolTexture(t)));
-    KIT.fall.push(waterMaterial(fallTexture(t), 0.66));
+    const p = flowPhases(i);
+    KIT.pool.push(waterMaterial(poolTexture(p)));
+    KIT.fall.push(waterMaterial(fallTexture(p), 0.66));
   }
   return KIT;
 }
@@ -128,12 +144,11 @@ function mudTexture(seed, washed) {
 }
 
 /**
- * A pool's surface at phase `t` of the loop, the texture laid over a disc (u, v across it): rings
+ * A pool's surface at phases `p` (flowPhases), the texture laid over a disc (u, v across it): rings
  * running out from where a sheet falls in (r 0.72 of the pool, the same for every tier) and from
- * the welling spring at the top bowl's middle, a churn along the fall line. Every motion is a whole
- * number of cycles over the loop, so frame `FLOW.frames` is frame 0.
+ * the welling spring at the top bowl's middle, a churn along the fall line.
  */
-function poolTexture(t) {
+function poolTexture(p) {
   const P = 128;
   const TAU = Math.PI * 2;
   return pixelTexture(P, P, (x, y) => {
@@ -142,23 +157,23 @@ function poolTexture(t) {
     const r = Math.hypot(dx, dy);
     const a = Math.atan2(dy, dx);
     const from = Math.abs(r - 0.72);
-    const wave = 0.5 + 0.5 * Math.sin(TAU * (7 * Math.min(from, r) - t));
+    const wave = 0.5 + 0.5 * Math.sin(TAU * (7 * Math.min(from, r) - p.rings));
     const fade = 1 - smoothstep(0.05, 0.45, Math.min(from, r));
     let c = mix(WATER_DEEP, WATER_SHALLOW, 0.35 + 0.35 * fbm(dx * 3 + 3, dy * 3 + 3, 7331, 3));
     c = shade(c, 0.9 + 0.14 * wave * fade);
     c = mix(c, WATER_SHEEN, 0.4 * smoothstep(0.72, 0.98, wave) * fade);
     // the churn where the sheet strikes: broken water, turning with the loop
-    const churn = (1 - smoothstep(0.02, 0.07, from)) * (0.55 + 0.45 * Math.sin(23 * a + TAU * t) * Math.sin(37 * a - 2 * TAU * t));
+    const churn = (1 - smoothstep(0.02, 0.07, from)) * (0.55 + 0.45 * Math.sin(23 * a + TAU * p.churn) * Math.sin(37 * a - TAU * p.counterChurn));
     return mix(c, WATER_FALL, 0.55 * churn);
   });
 }
 
 /**
- * A falling sheet at phase `t`, laid round a lathe (u round the sheet, v up it): streaks of
- * thicker and thinner water, each column its own, running down a third of the sheet per loop,
- * broken white where it lands.
+ * A falling sheet at phases `p` (flowPhases), laid round a lathe (u round the sheet, v up it):
+ * streaks of thicker and thinner water, each column its own, running down a third of the sheet per
+ * loop, broken white where it lands.
  */
-function fallTexture(t) {
+function fallTexture(p) {
   const W = 64;
   const H = 64;
   const TAU = Math.PI * 2;
@@ -167,7 +182,7 @@ function fallTexture(t) {
     const v = 1 - y / H;
     const col = fbm(u * 16, 0.5, 7341, 2, 16);
     const col2 = fbm(u * 16, 3.5, 7343, 2, 16);
-    const streak = 0.5 + 0.25 * Math.sin(TAU * (3 * v + t) + 6 * col) + 0.25 * Math.sin(TAU * (5 * v + 2 * t) + 6 * col2);
+    const streak = 0.5 + 0.25 * Math.sin(TAU * (3 * v + p.streak) + 6 * col) + 0.25 * Math.sin(TAU * (5 * v + p.fineStreak) + 6 * col2);
     const thread = smoothstep(0.35, 0.75, fbm(u * 32, 0.5, 7345, 2, 32));
     const c = mix(WATER_SHALLOW, WATER_FALL, 0.2 + 0.8 * smoothstep(0.25, 0.85, streak) * (0.45 + 0.55 * thread));
     return mix(c, WATER_FALL, 0.5 * (1 - smoothstep(0.04, 0.22, v)));
@@ -284,7 +299,6 @@ export function fountain(i = 0) {
   const K = veshanMaterials();
   const D = desertMaterials();
   const f = ((i % FLOW.frames) + FLOW.frames) % FLOW.frames;
-  const t = f / FLOW.frames;
   const g = new THREE.Group();
   const { foot, basin, middle, top } = FOUNTAIN;
   const footWater = 0.52;
@@ -311,7 +325,7 @@ export function fountain(i = 0) {
   // the bud the spring wells round, and the welling: a low swell of water over it, rising and
   // settling once a loop
   g.add(part(new THREE.SphereGeometry(0.08, 12, 8), K.worn, { y: topWater, sy: 0.8 }));
-  const swell = 0.06 + 0.025 * (0.5 + 0.5 * Math.sin(Math.PI * 2 * t));
+  const swell = 0.06 + 0.025 * (0.5 + 0.5 * Math.sin(Math.PI * 2 * flowPhases(f).swell));
   g.add(unshadowed(part(new THREE.SphereGeometry(0.17, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), K.pool[f], { y: topWater, sy: swell / 0.17 })));
 
   // the sheets: over the top bowl's rim into the middle pool, over the middle rim into the foot,
