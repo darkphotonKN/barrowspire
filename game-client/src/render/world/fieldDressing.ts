@@ -83,11 +83,17 @@ export type FieldDressingLook = {
     }
 );
 
-/** The one prop a keep-out's kind stands on its middle (FS-94CK3 §J R52; FS-R1SG7 §G R26). */
+/**
+ * The prop a keep-out's kind is dressed as (FS-94CK3 §J R52; FS-R1SG7 §G R26): one piece standing
+ * on its middle, or, with `run`, a run of lengths laid along its long side.
+ */
 export interface PropLook {
   sheet: string;
   tall: boolean;
-  /** The sheet's animation it plays, looped; shown at its first frame under reduced motion. */
+  /**
+   * The sheet's animation it plays, looped; shown at its first frame under reduced motion. Ignored
+   * on a `run` prop, whose lengths each play the animation named for their axis instead.
+   */
   loop?: string;
   /** What it draws as until `sheet` is baked: another sheet, or the keep-out dressed as another kind. */
   standIn?: { sheet: string } | { kind: string };
@@ -286,16 +292,25 @@ function planDen(rect: Rect, den: NonNullable<FieldDressingLook["den"]>, seed: n
 }
 
 /**
+ * A keep-out's long side (a tie goes to x): the axis it runs along, its length, and the point `d`
+ * world px along it from its start, on the keep-out's centre line.
+ */
+function alongLongSide(rect: Rect): { axis: "x" | "y"; long: number; along: (d: number) => Point } {
+  const axis = rect.width >= rect.height ? "x" : "y";
+  const long = axis === "x" ? rect.width : rect.height;
+  const along = (d: number): Point =>
+    axis === "x" ? { x: rect.x + d, y: rect.y + rect.height / 2 } : { x: rect.x + rect.width / 2, y: rect.y + d };
+  return { axis, long, along };
+}
+
+/**
  * A crumbled wall (FS-94CK3 §J R52): a wall piece a tile apart along the keep-out's long side on its
  * centre line, each its variant by hash (tall, mid, low, breach), and a pier at each end; all tall
  * enough to fade over a player behind them.
  */
 function planCrumbledWall(rect: Rect, ruin: NonNullable<FieldDressingLook["ruin"]>, seed: number): FieldPiece[] {
-  const axis = rect.width >= rect.height ? "x" : "y";
-  const long = axis === "x" ? rect.width : rect.height;
+  const { axis, long, along } = alongLongSide(rect);
   const count = Math.max(1, Math.round(long / T));
-  const along = (d: number): Point =>
-    axis === "x" ? { x: rect.x + d, y: rect.y + rect.height / 2 } : { x: rect.x + rect.width / 2, y: rect.y + d };
   const pieces: FieldPiece[] = [];
   for (let i = 0; i < count; i++) {
     const at = along(((i + 0.5) * long) / count);
@@ -553,14 +568,12 @@ function propPiece(prop: PropLook, at: Point, art: PropArt): FieldPiece {
  * for that axis and a variant by hash once baked, its stand-in sheet in the same places until then.
  */
 function propRun(rect: Rect, prop: PropLook, pitch: number, art: PropArt, seed: number): FieldPiece[] {
-  const axis = rect.width >= rect.height ? "x" : "y";
-  const long = axis === "x" ? rect.width : rect.height;
+  const { axis, long, along } = alongLongSide(rect);
   const count = Math.max(1, Math.ceil(long / pitch));
   const baked = art.baked(prop.sheet);
   const sheet = !baked && prop.standIn && "sheet" in prop.standIn ? prop.standIn.sheet : prop.sheet;
   return Array.from({ length: count }, (_, i) => {
-    const d = ((i + 0.5) * long) / count;
-    const at = axis === "x" ? { x: rect.x + d, y: rect.y + rect.height / 2 } : { x: rect.x + rect.width / 2, y: rect.y + d };
+    const at = along(((i + 0.5) * long) / count);
     const h = tileHash(Math.round(at.x), Math.round(at.y), seed + 19);
     const piece: FieldPiece = { sheet, index: h >>> 4, at, tall: prop.tall };
     return baked ? { ...piece, animation: axis } : piece;
