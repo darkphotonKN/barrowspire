@@ -127,7 +127,7 @@ async function launch() {
  * (FS-9PN7X §F.1), then the enlarged Inn's great hall and taproom, then the chapel and its graveyard
  * (FS-R4MYX §H R36), then the sealed floor's props (FS-5FZ4J §K R57), then the Greywold Barrens' props
  * and Castle Varnhold's pieces (FS-94CK3 §J R52, R55–R57), then the wild edge's new pieces (FS-J08ZC
- * §E R29), then Ain Veshan's props (FS-R1SG7 §J R41), then the icons of the
+ * §E R29), then Ain Veshan's props (FS-R1SG7 §J R41) and its adobe hut kit (§J R42), then the icons of the
  * wandering merchant's wares (FS-9JV5K §G R26; he is in the cast, in eight facings).
  */
 const reviewSheets = (sheets) => [
@@ -154,6 +154,8 @@ const reviewSheets = (sheets) => [
   ...sheets.filter((x) => x.group.startsWith("wilds_")),
   // FS-R1SG7 §J R41: Ain Veshan's props, the fountain's `flow` laid out frame by frame
   ...sheets.filter((x) => x.group === "veshan"),
+  // FS-R1SG7 §J R42: Ain Veshan's adobe hut kit
+  ...sheets.filter((x) => x.group === "adobe"),
   ...sheets.filter((x) => WARE_ICONS.includes(x.name)),
 ];
 

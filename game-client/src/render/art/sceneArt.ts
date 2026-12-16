@@ -66,8 +66,9 @@ export const SCENE_ART = {
     // its residents drawn as the town's folk (FS-R1SG7 §G R30); the Sands' desert kit, re-tinted, and
     // the stand-ins its own props draw as until baked; and its fountain, shrine, dry shaft and dovecote,
     // taken over from the zone art baked ahead of it ({@link AWAITING_WORLD_ART}) (§G R26, R27); and
-    // the wild edge's sandstone, the cliffs ringing the hollow and the mesas beyond (§I R40)
-    ain_veshan: ["folk", "desert", "veshan", "wilds_sandstone"],
+    // the wild edge's sandstone, the cliffs ringing the hollow and the mesas beyond (§I R40); and its
+    // adobe hut kit, the huts' mud-plaster walls and palm-thatch roofs (§G R33, §J R42)
+    ain_veshan: ["folk", "desert", "veshan", "adobe", "wilds_sandstone"],
     // the zombie and the ghoul its fallen stand in as while `barrens` lands (VARNHOLD_ART); its
     // outdoor props and the castle's exterior pieces (FS-94CK3 §J R52, R57), baked ahead of it
     // ({@link AWAITING_WORLD_ART}), the Gatewarden's shade's sheet among them; the town's folk for his

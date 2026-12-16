@@ -23,6 +23,12 @@
     }
   },
   "atlases": {
+    "adobe-0": {
+      "image": "adobe-0.png",
+      "width": 2040,
+      "height": 292,
+      "sha256": "7dc3ad0da26abb974b852e50e68e76b8cf73471d42c812ab9ca3728fe14f33e4"
+    },
     "archer-0": {
       "image": "archer-0.png",
       "width": 1832,
@@ -1729,6 +1735,1018 @@
     }
   },
   "sheets": {
+    "adobe_door_head_x": {
+      "atlas": "adobe-0",
+      "frameWidth": 84,
+      "frameHeight": 193,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.8756476683937824
+      },
+      "directions": 1,
+      "animations": {
+        "default": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 210,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/building.js#doorHead",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_door_head_y": {
+      "atlas": "adobe-0",
+      "frameWidth": 84,
+      "frameHeight": 193,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.8756476683937824
+      },
+      "directions": 1,
+      "animations": {
+        "default": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 296,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/building.js#doorHead",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_post_back": {
+      "atlas": "adobe-0",
+      "frameWidth": 32,
+      "frameHeight": 170,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9411764705882353
+      },
+      "directions": 1,
+      "animations": {
+        "default": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1894,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#post",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_post_front": {
+      "atlas": "adobe-0",
+      "frameWidth": 32,
+      "frameHeight": 72,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.8611111111111112
+      },
+      "directions": 1,
+      "animations": {
+        "default": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1086,
+                "y": 206
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#post",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_roof_gable_x": {
+      "atlas": "adobe-0",
+      "frameWidth": 50,
+      "frameHeight": 202,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9207920792079208
+      },
+      "directions": 1,
+      "animations": {
+        "s": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 2,
+                "y": 2
+              }
+            ]
+          ]
+        },
+        "n": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 54,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/building.js#timberGable",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_roof_gable_y": {
+      "atlas": "adobe-0",
+      "frameWidth": 50,
+      "frameHeight": 202,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9207920792079208
+      },
+      "directions": 1,
+      "animations": {
+        "e": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 106,
+                "y": 2
+              }
+            ]
+          ]
+        },
+        "w": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 158,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/building.js#timberGable",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_roof_ridge": {
+      "atlas": "adobe-0",
+      "frameWidth": 56,
+      "frameHeight": 40,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.6
+      },
+      "directions": 1,
+      "animations": {
+        "x": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1120,
+                "y": 206
+              }
+            ]
+          ]
+        },
+        "y": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1178,
+                "y": 206
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#roofRidge",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_roof_slope": {
+      "atlas": "adobe-0",
+      "frameWidth": 80,
+      "frameHeight": 75,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.7066666666666667
+      },
+      "directions": 1,
+      "animations": {
+        "s": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 758,
+                "y": 206
+              }
+            ]
+          ]
+        },
+        "e": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 840,
+                "y": 206
+              }
+            ]
+          ]
+        },
+        "n": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 922,
+                "y": 206
+              }
+            ]
+          ]
+        },
+        "w": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1004,
+                "y": 206
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#roofSlope",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_back_brace_x": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 382,
+                "y": 2
+              },
+              {
+                "x": 436,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_back_brace_y": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 490,
+                "y": 2
+              },
+              {
+                "x": 544,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_back_plain_x": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 598,
+                "y": 2
+              },
+              {
+                "x": 652,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_back_plain_y": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 706,
+                "y": 2
+              },
+              {
+                "x": 760,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_back_torch_x": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 814,
+                "y": 2
+              },
+              {
+                "x": 868,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "light": {
+        "offset": {
+          "x": -10,
+          "y": -95
+        },
+        "radius": 220,
+        "color": "amber",
+        "flicker": 0.6
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_back_torch_y": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 922,
+                "y": 2
+              },
+              {
+                "x": 976,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "light": {
+        "offset": {
+          "x": 10,
+          "y": -95
+        },
+        "radius": 220,
+        "color": "amber",
+        "flicker": 0.6
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_back_window_x": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1030,
+                "y": 2
+              },
+              {
+                "x": 1084,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "light": {
+        "offset": {
+          "x": -3,
+          "y": -83
+        },
+        "radius": 140,
+        "color": "amberBright",
+        "flicker": 0.1
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_back_window_y": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1138,
+                "y": 2
+              },
+              {
+                "x": 1192,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "light": {
+        "offset": {
+          "x": 3,
+          "y": -83
+        },
+        "radius": 140,
+        "color": "amberBright",
+        "flicker": 0.1
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_exterior_brace_x": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1246,
+                "y": 2
+              },
+              {
+                "x": 1300,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/building.js#timberExterior",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_exterior_brace_y": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1354,
+                "y": 2
+              },
+              {
+                "x": 1408,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/building.js#timberExterior",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_exterior_plain_x": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1462,
+                "y": 2
+              },
+              {
+                "x": 1516,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/building.js#timberExterior",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_exterior_plain_y": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1570,
+                "y": 2
+              },
+              {
+                "x": 1624,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/building.js#timberExterior",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_exterior_window_x": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1678,
+                "y": 2
+              },
+              {
+                "x": 1732,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/building.js#timberExterior",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_exterior_window_y": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 177,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.9096045197740112
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1786,
+                "y": 2
+              },
+              {
+                "x": 1840,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/building.js#timberExterior",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_front_brace_x": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 79,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.7974683544303798
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 110,
+                "y": 206
+              },
+              {
+                "x": 164,
+                "y": 206
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_front_brace_y": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 79,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.7974683544303798
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 218,
+                "y": 206
+              },
+              {
+                "x": 272,
+                "y": 206
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_front_plain_x": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 79,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.7974683544303798
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 326,
+                "y": 206
+              },
+              {
+                "x": 380,
+                "y": 206
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_front_plain_y": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 79,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.7974683544303798
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 434,
+                "y": 206
+              },
+              {
+                "x": 488,
+                "y": 206
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_front_torch_x": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 82,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.8048780487804879
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1928,
+                "y": 2
+              },
+              {
+                "x": 1982,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "light": {
+        "offset": {
+          "x": 0,
+          "y": -56
+        },
+        "radius": 160,
+        "color": "amber",
+        "flicker": 0.6
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_front_torch_y": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 82,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.8048780487804879
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 2,
+                "y": 206
+              },
+              {
+                "x": 56,
+                "y": 206
+              }
+            ]
+          ]
+        }
+      },
+      "light": {
+        "offset": {
+          "x": 0,
+          "y": -56
+        },
+        "radius": 160,
+        "color": "amber",
+        "flicker": 0.6
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_front_window_x": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 79,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.7974683544303798
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 542,
+                "y": 206
+              },
+              {
+                "x": 596,
+                "y": 206
+              }
+            ]
+          ]
+        }
+      },
+      "light": {
+        "offset": {
+          "x": -3,
+          "y": -30
+        },
+        "radius": 90,
+        "color": "amberBright",
+        "flicker": 0.1
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "adobe_wall_front_window_y": {
+      "atlas": "adobe-0",
+      "frameWidth": 52,
+      "frameHeight": 79,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.7974683544303798
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 650,
+                "y": 206
+              },
+              {
+                "x": 704,
+                "y": 206
+              }
+            ]
+          ]
+        }
+      },
+      "light": {
+        "offset": {
+          "x": 3,
+          "y": -30
+        },
+        "radius": 90,
+        "color": "amberBright",
+        "flicker": 0.1
+      },
+      "source": "authored: tools/bake/page/models/architecture.js#wallPiece",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
     "altar": {
       "atlas": "summoning-0",
       "frameWidth": 70,

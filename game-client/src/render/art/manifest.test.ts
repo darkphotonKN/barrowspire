@@ -456,6 +456,33 @@ describe("the baked manifest (public/art/manifest.json)", () => {
     expect(flow.frames[0].length).toBeGreaterThanOrEqual(6);
   });
 
+  // FS-R1SG7 §J R42: the adobe hut kit, the town house's pieces re-tinted over the same geometry, so
+  // the wall cutter, planRoof and planGables lay each `adobe_` piece exactly where its timber twin goes
+  it("carries an adobe_ twin of every timber house piece on group adobe, cut as the timber set's", () => {
+    const timber = Object.keys(baked.sheets).filter((n) =>
+      /^(wall_(back|front|exterior)_\w+_[xy]|post_(back|front)|door_head_[xy]|roof_(slope|ridge|gable_[xy]))$/.test(n),
+    );
+    expect(timber).toHaveLength(30);
+    const cut = (name: string) => {
+      const s = baked.sheets[name];
+      return {
+        frameWidth: s.frameWidth,
+        frameHeight: s.frameHeight,
+        anchor: s.anchor,
+        light: s.light,
+        animations: Object.fromEntries(
+          Object.entries(s.animations as Record<string, { frames: unknown[][] }>).map(([k, a]) => [k, a.frames.map((d) => d.length)]),
+        ),
+      };
+    };
+    for (const name of timber) {
+      const twin = baked.sheets[`adobe_${name}`];
+      expect(twin?.atlas, `adobe_${name}`).toMatch(/^adobe-\d+$/);
+      expect(twin.source, `adobe_${name}`).toMatch(/^authored: tools\/bake\/page\/models\/\w+\.js#\w+$/);
+      expect(cut(`adobe_${name}`), name).toEqual(cut(name));
+    }
+  });
+
   it("has a generic fallback icon", () => {
     expect(baked.sheets.icon_generic).toBeDefined();
   });

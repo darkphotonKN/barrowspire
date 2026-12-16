@@ -164,6 +164,7 @@ import { bleachedBones, dune, duneRipple, halfBuriedStatue, mastaba, obelisk, ou
 import { wildCrag, wildHill, wildMountain } from "./models/wilds.js";
 // FS-R1SG7 §J R41 (I-R1SG7-1): Ain Veshan's props
 import { FLOW, dovecote as veshanDovecote, dryShaft, fountain as veshanFountain, shrine as veshanShrine } from "./models/veshan.js";
+import { ADOBE_SKIN, adobeThatch } from "./models/adobe.js";
 import { SARCOPHAGUS_OPENING, burialUrn, canopicJars, glyphSlab, goldHeap, sarcophagus, tombPost, tombRubble, tombWall } from "./models/tomb.js";
 import { CAST } from "./characters/cast.js";
 import { FOLK, MERCHANT } from "./characters/folk.js";
@@ -1591,6 +1592,77 @@ function veshanSheets() {
 }
 // ── end FS-R1SG7 props ──
 
+// ── FS-R1SG7 §J R42 (I-R1SG7-2): the adobe hut kit ──────────────────────────────────
+
+/**
+ * Ain Veshan's houses (FS-R1SG7 §J R42; models/adobe.js), on their own scene-scoped group, `adobe`,
+ * so every existing atlas keeps its bytes: every piece of the town house (architecture's walls,
+ * posts and roof; building's exteriors, door heads and gables) baked again by its own builder in
+ * `ADOBE_SKIN`, named `adobe_` + the timber piece's name, with its kinds, seeds, animations and
+ * lights, so each frames and anchors as its twin and the wall cutter, planRoof and planGables lay
+ * it unchanged. No chimney: the town's roof set names none for these houses.
+ */
+function adobeSheets() {
+  const sheet = (name, file, fn, animations, opts = {}) => ({
+    name: `adobe_${name}`,
+    group: "adobe",
+    kind: "prop",
+    animations,
+    source: `authored: tools/bake/page/models/${file}#${fn}`,
+    ...opts,
+  });
+  const S = ADOBE_SKIN;
+  const sheets = [];
+  for (const [height, H] of [
+    ["back", WALL_BACK],
+    ["front", WALL_FRONT],
+  ])
+    for (const variant of ["plain", "brace", "window", "torch"])
+      for (const axis of ["x", "y"]) {
+        const light = WALL_LIGHTS[height][variant];
+        sheets.push(
+          sheet(
+            `wall_${height}_${variant}_${axis}`,
+            "architecture.js",
+            "wallPiece",
+            { variants: still(...[1, 6].map((seed) => () => wallPiece(H, variant, axis, seed + (H > 2 ? 0 : 2), S))) },
+            { light: light && { ...light, at: onAxis(light.at, axis) }, ...PAINTED_SHADOW },
+          ),
+        );
+      }
+  for (const [height, H] of [
+    ["back", WALL_BACK],
+    ["front", WALL_FRONT],
+  ])
+    sheets.push(sheet(`post_${height}`, "architecture.js", "post", { default: still(() => post(H, S)) }, PAINTED_SHADOW));
+  for (const axis of ["x", "y"]) {
+    for (const variant of ["plain", "brace", "window"])
+      sheets.push(
+        sheet(
+          `wall_exterior_${variant}_${axis}`,
+          "building.js",
+          "timberExterior",
+          { variants: still(...[2, 7].map((seed) => () => timberExterior(variant, axis, seed, S))) },
+          PAINTED_SHADOW,
+        ),
+      );
+    sheets.push(sheet(`door_head_${axis}`, "building.js", "doorHead", { default: still(() => doorHead("timber", axis, S)) }, PAINTED_SHADOW));
+  }
+  // the thatch: laid on the walls, which carry their own shading, so no ground shadow
+  sheets.push(
+    sheet("roof_slope", "architecture.js", "roofSlope", Object.fromEntries(["s", "e", "n", "w"].map((f) => [f, still(() => roofSlope(f, adobeThatch()))])), { shadow: false }),
+    sheet("roof_ridge", "architecture.js", "roofRidge", Object.fromEntries(["x", "y"].map((a) => [a, still(() => roofRidge(a, S))])), { shadow: false }),
+    ...[
+      ["x", ["s", "n"]],
+      ["y", ["e", "w"]],
+    ].map(([axis, halves]) =>
+      sheet(`roof_gable_${axis}`, "building.js", "timberGable", Object.fromEntries(halves.map((h) => [h, still(() => timberGable(axis, h, S))])), { shadow: false }),
+    ),
+  );
+  return sheets;
+}
+// ── end FS-R1SG7 adobe ──
+
 export const CATALOGUE = [
   ...groundSheets(),
   ...natureSheets(),
@@ -1637,4 +1709,6 @@ export const CATALOGUE = [
   ...wildNorthAndHillSheets(),
   // FS-R1SG7 §J R41: Ain Veshan's props, on their own group
   ...veshanSheets(),
+  // FS-R1SG7 §J R42: Ain Veshan's adobe hut kit, on its own group
+  ...adobeSheets(),
 ].map((s) => ({ licence: LICENCE, ...s }));

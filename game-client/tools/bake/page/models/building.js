@@ -22,9 +22,9 @@
 import * as THREE from "three";
 import { fbm, rng, smoothstep, vnoise } from "../noise.js";
 import { cssRgb, grey, mix, shade } from "../palette.js";
-import { canvasTexture, materials, mkCanvas, pixelTexture, TONE } from "../materials.js";
+import { canvasTexture, materials, mkCanvas, pixelTexture } from "../materials.js";
 import { part } from "./util.js";
-import { ROOF_RISE, wallPiece, WALL_BACK } from "./architecture.js";
+import { ROOF_RISE, TIMBER_SKIN, wallPiece, WALL_BACK } from "./architecture.js";
 import { DOOR_GAP } from "./interactables.js";
 import { WALL_FOOT } from "../shadow.js";
 import { masonry, PX, roughBox, stoneMat, towerMaterials } from "./tower.js";
@@ -44,17 +44,9 @@ const GAP_W = DOOR_GAP;
 /** The top of the run door's lintel (interactables.js: DOOR_H 2.4, its lintel 0.14 at +0.12). */
 export const LINTEL_TOP = 2.4 + 0.19;
 
-// ── Palette (BARROW blends only). The timber tones are architecture.js's, the stone tower.js's,
-// so a type's exterior and interior pieces read as one building. ─────────────────────────
-const PLASTER_A = mix("slateLight", "vellumFaint", 0.35);
-const PLASTER_B = mix("vellumFaint", "barrowBrown", 0.3);
-const PLINTH = mix("slate", "slateLight", 0.6);
-const MORTAR = mix("charcoal", "slate", 0.3);
-const BEAM = mix("barrowDeep", "charcoal", 0.25);
-const BEAM_GRAIN = mix("charcoal", "pitch", 0.5);
-/** Rain run-off under the timbers and splash-back at the foot: the weather side of plaster. */
-const STAIN = mix("barrowDeep", "slate", 0.45);
-const LICHEN = mix("arcaneDeep", "slateLight", 0.35);
+// ── Palette (BARROW blends only). The timber tones are architecture.js's skin (TIMBER_SKIN), the
+// stone tower.js's, so a type's exterior and interior pieces read as one building. ──────────
+const LICHEN = TIMBER_SKIN.lichen;
 const STONE_LO = mix("slate", "barrowDeep", 0.4);
 const STONE_MID = mix("slate", "barrowBrown", 0.32);
 const STONE_HI = mix("slateLight", "vellumFaint", 0.32);
@@ -72,11 +64,11 @@ function guide(obj) {
 
 /**
  * The street face of a timber wall, `W` × `Hp` px with the ground at the bottom: weathered
- * plaster between oak timbers on a tall stone plinth. `frame` lays the timbers: an array of
- * [x, y, w, h] in px, plus optional diagonal braces [[x0, y0, x1, y1, width]]. Returns the face
- * texture; it doubles as the bump map, as architecture.js's does.
+ * plaster between oak timbers on a tall stone plinth, in `skin`'s paint. `frame` lays the timbers:
+ * an array of [x, y, w, h] in px, plus optional diagonal braces [[x0, y0, x1, y1, width]]. Returns
+ * the face texture; it doubles as the bump map, as architecture.js's does.
  */
-function timberFace(W, Hp, seed, { plinth, frame, braces = [], window = null, rakes = [] }) {
+function timberFace(W, Hp, seed, { plinth, frame, braces = [], window = null, rakes = [] }, skin) {
   const c = mkCanvas(W, Hp);
   const ctx = c.getContext("2d");
   const img = ctx.createImageData(W, Hp);
@@ -90,13 +82,13 @@ function timberFace(W, Hp, seed, { plinth, frame, braces = [], window = null, ra
       const st = fbm(x / 3 + seed, y / 70, seed + 3, 2);
       const sp = vnoise(x / 1.6, y / 1.6, seed + 5);
       const v = (0.76 + 0.32 * n) * (0.92 + 0.1 * sp) * (1 - 0.12 * st) * (1 - 0.18 * smoothstep(Hp * 0.6, Hp, y));
-      let col = mix(PLASTER_A, PLASTER_B, smoothstep(0.55, 0.8, n));
+      let col = mix(skin.plasterA, skin.plasterB, smoothstep(0.55, 0.8, n));
       // rain streaks: thin vertical runs, heavier near the timbers and toward the foot
       const run = smoothstep(0.62, 0.86, vnoise(x / 2.2, y / 90, seed + 9)) * (0.35 + 0.65 * smoothstep(0, Hp, y));
-      col = mix(col, STAIN, 0.42 * run + 0.18 * under[x] * smoothstep(0.4, 0.9, vnoise(x / 3, y / 40, seed + 10)));
+      col = mix(col, skin.stain, 0.42 * run + 0.18 * under[x] * smoothstep(0.4, 0.9, vnoise(x / 3, y / 40, seed + 10)));
       // patches of lichen on the plaster's lower half
       const li = smoothstep(0.7, 0.84, fbm(x / 9, y / 9, seed + 11, 3)) * smoothstep(Hp * 0.35, Hp, y);
-      col = mix(col, LICHEN, 0.45 * li);
+      col = mix(col, skin.lichen, 0.45 * li);
       const i = (y * W + x) * 4;
       d[i] = col[0] * v;
       d[i + 1] = col[1] * v;
@@ -109,13 +101,13 @@ function timberFace(W, Hp, seed, { plinth, frame, braces = [], window = null, ra
   // the plinth: coursed rubble stone, splash-stained and mossy at the foot
   if (plinth > 0) {
     const rowH = 19;
-    ctx.fillStyle = cssRgb(MORTAR);
+    ctx.fillStyle = cssRgb(skin.mortar);
     ctx.fillRect(0, Hp - plinth, W, plinth);
     for (let y = Hp - plinth, row = 0; y < Hp; y += rowH, row++) {
       let x = -(row % 2) * 22 - R() * 10;
       while (x < W) {
         const bw = 30 + R() * 26;
-        ctx.fillStyle = cssRgb(shade(PLINTH, 0.7 + R() * 0.36));
+        ctx.fillStyle = cssRgb(shade(skin.plinth, 0.7 + R() * 0.36));
         ctx.fillRect(x + 1.5, y + 1.5, bw - 3, rowH - 3);
         ctx.fillStyle = cssRgb(grey(255), 0.09);
         ctx.fillRect(x + 1.5, y + 1.5, bw - 3, 2);
@@ -133,21 +125,21 @@ function timberFace(W, Hp, seed, { plinth, frame, braces = [], window = null, ra
     for (let i = 0; i < 320; i++) {
       const x = R() * W;
       const y = Hp - R() * R() * plinth * 0.9;
-      ctx.fillStyle = cssRgb(shade(TONE.moss, 0.9 + R() * 0.5), 0.4);
+      ctx.fillStyle = cssRgb(shade(skin.moss, 0.9 + R() * 0.5), 0.4);
       ctx.fillRect(x, y, 2, 2);
     }
     const splash = ctx.createLinearGradient(0, Hp, 0, Hp - plinth);
-    splash.addColorStop(0, cssRgb(STAIN, 0.55));
-    splash.addColorStop(1, cssRgb(STAIN, 0));
+    splash.addColorStop(0, cssRgb(skin.stain, 0.55));
+    splash.addColorStop(1, cssRgb(skin.stain, 0));
     ctx.fillStyle = splash;
     ctx.fillRect(0, Hp - plinth, W, plinth);
   }
 
   // oak timbers, silvered and checked by weather: the grain runs along each one
   const beam = (x, y, w, h) => {
-    ctx.fillStyle = cssRgb(BEAM);
+    ctx.fillStyle = cssRgb(skin.beam);
     ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = cssRgb(BEAM_GRAIN, 0.6);
+    ctx.strokeStyle = cssRgb(skin.beamGrain, 0.6);
     ctx.lineWidth = 1;
     const along = w > h;
     for (let k = 0; k < (along ? h : w) / 2.5; k++) {
@@ -169,7 +161,7 @@ function timberFace(W, Hp, seed, { plinth, frame, braces = [], window = null, ra
       if (along) ctx.fillRect(x + R() * w, y + h * (0.3 + 0.4 * R()), 6 + R() * 10, 1);
       else ctx.fillRect(x + w * (0.3 + 0.4 * R()), y + R() * h, 1, 6 + R() * 10);
     }
-    ctx.fillStyle = cssRgb(mix("slateLight", "vellum", 0.4), 0.12);
+    ctx.fillStyle = cssRgb(skin.beamWeather, 0.12);
     if (along) ctx.fillRect(x, y, w, 1.5);
     else ctx.fillRect(x, y, 1.5, h);
   };
@@ -215,10 +207,12 @@ const SHUTTER = { x: 0.234, y0: 1.55, y1: 2.75 };
 /**
  * One tile of timber exterior wall, full height. `variant` is plain | brace | window: close
  * studding below the rail; a St Andrew's cross; or a shuttered window, its oak leaves closed and
- * barred, under a drip hood. The window is dark, never lit.
+ * barred, under a drip hood. The window is dark, never lit. `skin` dresses it (architecture.js
+ * TIMBER_SKIN, the town's); its frame guide is the timber back piece whatever the skin.
  */
-export function timberExterior(variant, axis, seed) {
+export function timberExterior(variant, axis, seed, skin = TIMBER_SKIN) {
   const M = materials();
+  const S = skin.mats();
   const H = WALL_BACK;
   const W = 128;
   const Hp = Math.round(128 * H);
@@ -244,14 +238,14 @@ export function timberExterior(variant, axis, seed) {
     window = [34, rowAt(Hp, SHUTTER.y1), 94, rowAt(Hp, SHUTTER.y0)];
     for (const x of [22, 96]) frame.push([x, mid + 11, 10, top - mid - 11]);
   }
-  const map = timberFace(W, Hp, seed, { plinth, frame, braces, window });
+  const map = timberFace(W, Hp, seed, { plinth, frame, braces, window }, skin);
   const face = new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 0.6, roughness: 0.92 });
   const g = new THREE.Group();
   // the outward face toward +z; the inside face (never seen from outside) carries it too
-  g.add(part(new THREE.BoxGeometry(LENGTH, H, THICK), [M.cap, M.cap, M.cap, M.cap, face, face], { y: H / 2 }));
-  g.add(part(new THREE.BoxGeometry(LENGTH, 0.1, 0.26), M.cap, { y: H + 0.05 }));
+  g.add(part(new THREE.BoxGeometry(LENGTH, H, THICK), [S.cap, S.cap, S.cap, S.cap, face, face], { y: H / 2 }));
+  g.add(part(new THREE.BoxGeometry(LENGTH, 0.1, 0.26), S.cap, { y: H + 0.05 }));
   // a weathered stone water table along the plinth's top: the line rain is thrown off
-  g.add(part(new THREE.BoxGeometry(LENGTH, 0.05, 0.04), M.cap, { y: 0.8 + 0.025, z: THICK / 2 + 0.02 }));
+  g.add(part(new THREE.BoxGeometry(LENGTH, 0.05, 0.04), S.cap, { y: 0.8 + 0.025, z: THICK / 2 + 0.02 }));
   if (variant === "window") {
     const z = THICK / 2;
     const leafW = SHUTTER.x - 0.005;
@@ -270,8 +264,8 @@ export function timberExterior(variant, axis, seed) {
     }
     // the bar across both leaves, a sill below and a drip hood above
     g.add(part(new THREE.BoxGeometry(SHUTTER.x * 2 - 0.04, 0.04, 0.016), M.iron, { y: cy, z: z + 0.04 }));
-    g.add(part(new THREE.BoxGeometry(SHUTTER.x * 2 + 0.12, 0.05, PROUD - z + 0.02), M.cap, { y: SHUTTER.y0 - 0.035, z: (z + PROUD) / 2 }));
-    g.add(part(new THREE.BoxGeometry(SHUTTER.x * 2 + 0.16, 0.05, PROUD - z + 0.02), M.beam, { y: SHUTTER.y1 + 0.1, z: (z + PROUD) / 2, rx: 0.25 }));
+    g.add(part(new THREE.BoxGeometry(SHUTTER.x * 2 + 0.12, 0.05, PROUD - z + 0.02), S.cap, { y: SHUTTER.y0 - 0.035, z: (z + PROUD) / 2 }));
+    g.add(part(new THREE.BoxGeometry(SHUTTER.x * 2 + 0.16, 0.05, PROUD - z + 0.02), S.beam, { y: SHUTTER.y1 + 0.1, z: (z + PROUD) / 2, rx: 0.25 }));
   }
   g.add(guide(wallPiece(H, "plain", "x", 1)));
   if (axis === "y") g.rotation.y = Math.PI / 2;
@@ -336,10 +330,11 @@ export function gableSlab(axis, half, thick, face, edge) {
  * `axis` is the ridge's: x closes an x ridge's east and west ends (the piece runs along world y,
  * turned like a `_y` wall, its outward face to +x); y closes a y ridge's north and south ends (it
  * runs along world x, outward face to +y). `half` is the roof half it stands under, by that
- * half's downhill side, as roof_slope's facings: s | n on an x ridge, e | w on a y ridge.
+ * half's downhill side, as roof_slope's facings: s | n on an x ridge, e | w on a y ridge. `skin`
+ * dresses it (architecture.js TIMBER_SKIN, the town's).
  */
-export function timberGable(axis, half) {
-  const M = materials();
+export function timberGable(axis, half, skin = TIMBER_SKIN) {
+  const S = skin.mats();
   const L = LENGTH;
   const { highAt, topAt, height } = gableRake(axis, half);
   const W = 128;
@@ -361,10 +356,10 @@ export function timberGable(axis, half) {
       [yl + GABLE_TUCK * 128, yr + GABLE_TUCK * 128, 14],
       [yl + 78, yr + 78, 11],
     ],
-  });
+  }, skin);
   const face = new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 0.6, roughness: 0.92 });
   const g = new THREE.Group();
-  g.add(gableSlab(axis, half, THICK, face, M.beam));
+  g.add(gableSlab(axis, half, THICK, face, S.beam));
   if (axis === "x") g.rotation.y = Math.PI / 2;
   return g;
 }
@@ -460,13 +455,14 @@ export function towerCap(variant) {
  * than the walls, so from its lintel to the coping the gap is closed by the type's own outward
  * face, exactly as wide as the gap (80 world px). Without it the room shows over a door from outside.
  * `type` is timber | masonry; `axis` x runs along world x, y along world y, as the door sheets do.
+ * `skin` dresses a timber head (architecture.js TIMBER_SKIN, the town's).
  */
-export function doorHead(type, axis) {
+export function doorHead(type, axis, skin = TIMBER_SKIN) {
   const H = WALL_BACK;
   const h = H - LINTEL_TOP;
   const g = new THREE.Group();
   if (type === "timber") {
-    const M = materials();
+    const S = skin.mats();
     const W = Math.round(128 * GAP_W);
     const Hp = Math.round(128 * h);
     // the wall plate along the top, a king stud over the door and a stud at each quarter, half a
@@ -474,10 +470,10 @@ export function doorHead(type, axis) {
     const map = timberFace(W, Hp, 61, {
       plinth: 0,
       frame: [[0, 0, W, 12], ...[1, 2, 3].map((k) => [(k * W) / 4 - 5, 12, 10, Hp - 12])],
-    });
+    }, skin);
     const face = new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 0.6, roughness: 0.92 });
-    g.add(part(new THREE.BoxGeometry(GAP_W, h, THICK), [M.cap, M.cap, M.cap, M.cap, face, face], { y: LINTEL_TOP + h / 2 }));
-    g.add(part(new THREE.BoxGeometry(GAP_W, 0.1, 0.26), M.cap, { y: H + 0.05 }));
+    g.add(part(new THREE.BoxGeometry(GAP_W, h, THICK), [S.cap, S.cap, S.cap, S.cap, face, face], { y: LINTEL_TOP + h / 2 }));
+    g.add(part(new THREE.BoxGeometry(GAP_W, 0.1, 0.26), S.cap, { y: H + 0.05 }));
   } else {
     const T = towerMaterials();
     const tex = masonry(Math.round(PX * GAP_W), Math.round(PX * h), { key: 5600, seed: 43, grime: 0.75, damp: 0.7, flaws: 1 });

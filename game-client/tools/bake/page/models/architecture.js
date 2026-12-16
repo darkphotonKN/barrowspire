@@ -23,18 +23,43 @@ export const CRESSET_FLAME = [0, WALL_FRONT + 0.34, 0];
 /** Centre of the leaded window's glass on a back wall. */
 export const WINDOW_GLASS = [0, 2.15, THICK / 2];
 
-const PLASTER_A = mix("slateLight", "vellumFaint", 0.35);
-const PLASTER_B = mix("vellumFaint", "barrowBrown", 0.3);
-const PLINTH = mix("slate", "slateLight", 0.6);
-const MORTAR = mix("charcoal", "slate", 0.3);
-const BEAM = mix("barrowDeep", "charcoal", 0.25);
-const BEAM_GRAIN = mix("charcoal", "pitch", 0.5);
+/**
+ * A house skin: the paint and materials the town house's builders (these, and building.js's timber
+ * pieces) dress one geometry in. `TIMBER_SKIN` is the town's own half-timber; another skin re-tints
+ * the same pieces (ADR-0117: a re-tint, not a new model), as models/adobe.js does. Its colours paint
+ * the faces; `mats()` gives the materials of the edges and parts: `cap` (a wall's coping and edges),
+ * `beam` (raking timbers, drip hoods), `post` (a corner post), `ridge` and `ridgeCap` (the ridge),
+ * `roof` (a slope's cover: absent, the town's shingles). A skin's `mats()` makes the shared set
+ * (`materials()`) before any of its own, so a bake of its group alone makes them in the whole
+ * catalogue's order.
+ */
+export const TIMBER_SKIN = {
+  plasterA: mix("slateLight", "vellumFaint", 0.35),
+  plasterB: mix("vellumFaint", "barrowBrown", 0.3),
+  plinth: mix("slate", "slateLight", 0.6),
+  mortar: mix("charcoal", "slate", 0.3),
+  beam: mix("barrowDeep", "charcoal", 0.25),
+  beamGrain: mix("charcoal", "pitch", 0.5),
+  /** The warm glint along an indoor timber's lit edge. */
+  beamGlint: mix("vellum", "amberBright", 0.3),
+  /** The silvered upper edge of an outdoor timber. */
+  beamWeather: mix("slateLight", "vellum", 0.4),
+  /** Rain run-off under the timbers and splash-back at the foot. */
+  stain: mix("barrowDeep", "slate", 0.45),
+  lichen: mix("arcaneDeep", "slateLight", 0.35),
+  moss: TONE.moss,
+  mats() {
+    const M = materials();
+    return { cap: M.cap, beam: M.beam, post: M.beam, ridge: M.beam, ridgeCap: M.cap };
+  },
+};
+
 const GLASS = "amber";
 const GLASS_EMISSIVE = "amberBright";
 const LEAD = "ink";
 
-/** Plaster face with stone plinth, oak beams, and (variant) a brace or a leaded window. */
-function wallTexture(H, variant, seed) {
+/** Plaster face with stone plinth, oak beams, and (variant) a brace or a leaded window, in `skin`'s paint. */
+function wallTexture(H, variant, seed, skin) {
   const W = 128;
   const Hp = Math.round(128 * H);
   const c = mkCanvas(W, Hp);
@@ -47,7 +72,7 @@ function wallTexture(H, variant, seed) {
       const st = fbm(x / 3 + seed, y / 70, seed + 3, 2);
       const sp = vnoise(x / 1.6, y / 1.6, seed + 5);
       const v = (0.78 + 0.32 * n) * (0.92 + 0.1 * sp) * (1 - 0.12 * st) * (1 - 0.25 * smoothstep(Hp * 0.55, Hp, y));
-      const col = mix(PLASTER_A, PLASTER_B, smoothstep(0.55, 0.8, n));
+      const col = mix(skin.plasterA, skin.plasterB, smoothstep(0.55, 0.8, n));
       const i = (y * W + x) * 4;
       d[i] = col[0] * v;
       d[i + 1] = col[1] * v;
@@ -59,13 +84,13 @@ function wallTexture(H, variant, seed) {
   const R = rng(seed * 31 + 7);
   const plinth = Math.min(Hp, Math.round(0.6 * 128));
   const rowH = 19;
-  ctx.fillStyle = cssRgb(MORTAR);
+  ctx.fillStyle = cssRgb(skin.mortar);
   ctx.fillRect(0, Hp - plinth, W, plinth);
   for (let y = Hp - plinth, row = 0; y < Hp; y += rowH, row++) {
     let x = -(row % 2) * 22 - R() * 10;
     while (x < W) {
       const bw = 34 + R() * 22;
-      ctx.fillStyle = cssRgb(shade(PLINTH, 0.72 + R() * 0.34));
+      ctx.fillStyle = cssRgb(shade(skin.plinth, 0.72 + R() * 0.34));
       ctx.fillRect(x + 1.5, y + 1.5, bw - 3, rowH - 3);
       ctx.fillStyle = cssRgb(grey(255), 0.09);
       ctx.fillRect(x + 1.5, y + 1.5, bw - 3, 2);
@@ -83,14 +108,14 @@ function wallTexture(H, variant, seed) {
   for (let i = 0; i < 160; i++) {
     const x = R() * W;
     const y = Hp - R() * R() * plinth * 0.8;
-    ctx.fillStyle = cssRgb(shade(TONE.moss, 1 + R() * 0.4), 0.35);
+    ctx.fillStyle = cssRgb(shade(skin.moss, 1 + R() * 0.4), 0.35);
     ctx.fillRect(x, y, 2, 2);
   }
 
   const beam = (x, y, w, h) => {
-    ctx.fillStyle = cssRgb(BEAM);
+    ctx.fillStyle = cssRgb(skin.beam);
     ctx.fillRect(x, y, w, h);
-    ctx.strokeStyle = cssRgb(BEAM_GRAIN, 0.55);
+    ctx.strokeStyle = cssRgb(skin.beamGrain, 0.55);
     ctx.lineWidth = 1;
     const along = w > h;
     for (let k = 0; k < (along ? h : w) / 2.5; k++) {
@@ -106,7 +131,7 @@ function wallTexture(H, variant, seed) {
       }
       ctx.stroke();
     }
-    ctx.fillStyle = cssRgb(mix("vellum", "amberBright", 0.3), 0.08);
+    ctx.fillStyle = cssRgb(skin.beamGlint, 0.08);
     if (along) ctx.fillRect(x, y, w, 1);
     else ctx.fillRect(x, y, 1, h);
   };
@@ -184,11 +209,13 @@ function wallTexture(H, variant, seed) {
 
 /**
  * One tile of wall. `variant` is plain | brace | window | torch; `axis` x runs along world x
- * (faces ±y), y runs along world y (faces ±x). Its origin is the centre of its footprint.
+ * (faces ±y), y runs along world y (faces ±x). Its origin is the centre of its footprint. `skin`
+ * dresses it (TIMBER_SKIN, the town's).
  */
-export function wallPiece(H, variant, axis, seed) {
+export function wallPiece(H, variant, axis, seed, skin = TIMBER_SKIN) {
   const M = materials();
-  const t = wallTexture(H, variant, seed);
+  const S = skin.mats();
+  const t = wallTexture(H, variant, seed, skin);
   const face = new THREE.MeshStandardMaterial({
     map: t.map,
     bumpMap: t.map,
@@ -199,8 +226,8 @@ export function wallPiece(H, variant, axis, seed) {
     emissiveIntensity: 1.3,
   });
   const g = new THREE.Group();
-  g.add(part(new THREE.BoxGeometry(LENGTH, H, THICK), [M.cap, M.cap, M.cap, M.cap, face, face], { y: H / 2 }));
-  g.add(part(new THREE.BoxGeometry(LENGTH, 0.1, 0.26), M.cap, { y: H + 0.05 }));
+  g.add(part(new THREE.BoxGeometry(LENGTH, H, THICK), [S.cap, S.cap, S.cap, S.cap, face, face], { y: H / 2 }));
+  g.add(part(new THREE.BoxGeometry(LENGTH, 0.1, 0.26), S.cap, { y: H + 0.05 }));
   if (variant === "torch") {
     if (H > 2) {
       g.add(part(new THREE.BoxGeometry(0.04, 0.04, 0.18), M.iron, { y: 2.2, z: 0.17 }));
@@ -217,12 +244,12 @@ export function wallPiece(H, variant, axis, seed) {
   return g;
 }
 
-/** A corner post: the square oak upright where two wall runs meet. */
-export function post(H) {
-  const M = materials();
+/** A corner post: the square oak upright where two wall runs meet, in `skin`'s post material. */
+export function post(H, skin = TIMBER_SKIN) {
+  const S = skin.mats();
   const g = new THREE.Group();
-  g.add(part(new THREE.BoxGeometry(POST_FOOT, H + 0.12, POST_FOOT), M.beam, { y: (H + 0.12) / 2 }));
-  g.add(part(new THREE.BoxGeometry(0.3, 0.08, 0.3), M.cap, { y: H + 0.16 }));
+  g.add(part(new THREE.BoxGeometry(POST_FOOT, H + 0.12, POST_FOOT), S.post, { y: (H + 0.12) / 2 }));
+  g.add(part(new THREE.BoxGeometry(0.3, 0.08, 0.3), S.cap, { y: H + 0.16 }));
   return g;
 }
 
@@ -273,12 +300,12 @@ export function roofSlope(facing, material = shingleMaterial()) {
   return inner;
 }
 
-/** Ridge cap along the named world axis, sitting on the top of the highest slope row. */
-export function roofRidge(axis) {
-  const M = materials();
+/** Ridge cap along the named world axis, sitting on the top of the highest slope row, in `skin`'s. */
+export function roofRidge(axis, skin = TIMBER_SKIN) {
+  const S = skin.mats();
   const g = new THREE.Group();
-  g.add(part(new THREE.BoxGeometry(LENGTH, 0.14, 0.26), M.beam, { y: 0.07 }));
-  g.add(part(new THREE.BoxGeometry(LENGTH, 0.06, 0.34), M.cap, { y: 0.16 }));
+  g.add(part(new THREE.BoxGeometry(LENGTH, 0.14, 0.26), S.ridge, { y: 0.07 }));
+  g.add(part(new THREE.BoxGeometry(LENGTH, 0.06, 0.34), S.ridgeCap, { y: 0.16 }));
   if (axis === "y") g.rotation.y = Math.PI / 2;
   return g;
 }
