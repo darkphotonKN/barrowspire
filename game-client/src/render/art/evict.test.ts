@@ -57,7 +57,7 @@ describe("eviction once the next scene has loaded (FS-C4JWH §C, ADR-0059)", () 
 
     const seen = enter(art, SCENE_ART.HubScene);
 
-    expect(seen.textures).toEqual(artKeys([...resident, ...pages("folk-0", "folk-1")]));
+    expect(seen.textures).toEqual(artKeys([...resident, ...pages("folk-0", "folk-1", "folk-2")]));
     expect(art.textures.removed.sort()).toEqual(pages("wildlife-0", "wildlife-1", "wildlife-2"));
   });
 
@@ -90,7 +90,7 @@ describe("eviction once the next scene has loaded (FS-C4JWH §C, ADR-0059)", () 
     expect(art.queued).toEqual([]);
     expect(art.textures.removed).toEqual([]);
     expect(art.anims.removed).toEqual([]);
-    expect(seen.textures).toEqual(artKeys([...resident, ...pages("folk-0", "folk-1")]));
+    expect(seen.textures).toEqual(artKeys([...resident, ...pages("folk-0", "folk-1", "folk-2")]));
   });
 
   it.each([
@@ -114,7 +114,7 @@ describe("eviction once the next scene has loaded (FS-C4JWH §C, ADR-0059)", () 
     // the meadows' wildlife again, and nothing else: the meadows hold the hub's folk too, for their
     // resident (FS-6J5F3 §B R14), so it was never evicted nor queued again
     expect(art.queued).toEqual(pages("wildlife-0", "wildlife-1", "wildlife-2"));
-    expect(seen.textures).toEqual(artKeys([...resident, ...pages("folk-0", "folk-1", "wildlife-0", "wildlife-1", "wildlife-2")]));
+    expect(seen.textures).toEqual(artKeys([...resident, ...pages("folk-0", "folk-1", "folk-2", "wildlife-0", "wildlife-1", "wildlife-2")]));
     for (const key of sheetAnims("creature_boar_base")) expect(art.anims.list.has(key)).toBe(true);
     expect(art.textures.get("art:wildlife-0").getFrameNames()).toContain("creature_boar_base/idle/0/0");
     expect(art.textures.exists("art:folk-0")).toBe(true);
@@ -152,7 +152,7 @@ describe("eviction once the next scene has loaded (FS-C4JWH §C, ADR-0059)", () 
 
     expect(art.textures.removed).toEqual([]);
     const seen = enter(art, fieldArt("forlorn_fen"));
-    expect(seen.textures).toEqual(artKeys([...resident, ...pages("fodder-0", "fodder-1", "fen-0", "fen_dead-0", "fen_dead-1", "folk-0", "folk-1")]));
+    expect(seen.textures).toEqual(artKeys([...resident, ...pages("fodder-0", "fodder-1", "fen-0", "fen_dead-0", "fen_dead-1", "folk-0", "folk-1", "folk-2")]));
   });
 
   it("should free a page's recolour mask with it, and leave no mask past its page (FS-4X983 R18)", () => {
@@ -319,8 +319,8 @@ describe("downloads a stopped scene left in flight (FS-C4JWH Edge States: a worl
 
     art.landStrays();
 
-    expect(seen.textures).toEqual(artKeys([...resident, ...pages("folk-0", "folk-1")]));
-    expect(artKeys(art.textures.getTextureKeys())).toEqual(artKeys([...resident, ...pages("folk-0", "folk-1")]));
+    expect(seen.textures).toEqual(artKeys([...resident, ...pages("folk-0", "folk-1", "folk-2")]));
+    expect(artKeys(art.textures.getTextureKeys())).toEqual(artKeys([...resident, ...pages("folk-0", "folk-1", "folk-2")]));
     expect(art.consoleErrors).toEqual([]);
   });
 
@@ -355,7 +355,7 @@ describe("downloads a stopped scene left in flight (FS-C4JWH Edge States: a worl
     art.landStrays();
 
     expect(art.textures.exists("art:boss-1")).toBe(false);
-    expect(seen.textures).toEqual(artKeys([...resident, ...pages("folk-0", "folk-1")]));
+    expect(seen.textures).toEqual(artKeys([...resident, ...pages("folk-0", "folk-1", "folk-2")]));
     expect(art.consoleErrors).toEqual([]);
   });
 
@@ -393,7 +393,7 @@ describe("the on-demand group is evicted as any scene-scoped one (FS-VHGE7 §F R
 
     const seen = enter(art, SCENE_ART.HubScene);
 
-    expect(seen.textures).toEqual(artKeys([...resident, ...pages("folk-0", "folk-1")]));
+    expect(seen.textures).toEqual(artKeys([...resident, ...pages("folk-0", "folk-1", "folk-2")]));
     for (const key of blood) expect(art.textures.exists(key)).toBe(false);
     for (const key of sheetAnims("creature_blood_demon_base")) expect(art.anims.list.has(key)).toBe(false);
   });

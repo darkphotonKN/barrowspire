@@ -4523,7 +4523,7 @@ describe("HubScene spec looks (FS-1J1CB R20, R23)", () => {
     // the set, not the order: pages queue in the manifest's order, which a baked look joins
     // the look's whole figure, and its layered figures' bodies and default heads after it (FS-4X983 R24, R25)
     // and the player's own head's group: the archer's backfilled hairstyle is not Human's default (R28)
-    expect(art.queued.sort()).toEqual(["folk-0", "folk-1", "archer_hunter-0", "archer_hunter-1", "archer_hunter-2", "archer_hunter-3", "head_archer_hunter_f_human-0"].map(atlasTextureKey).sort());
+    expect(art.queued.sort()).toEqual(["folk-0", "folk-1", "folk-2", "archer_hunter-0", "archer_hunter-1", "archer_hunter-2", "archer_hunter-3", "head_archer_hunter_f_human-0"].map(atlasTextureKey).sort());
   });
 
   it("should keep the own look across the switch and evict another's, animations first (R23)", () => {
@@ -4568,7 +4568,7 @@ describe("HubScene music loading (FS-28DDG R12–R14)", () => {
       { key: CHAPEL_TRACK.key, url: ["/audio/music/chapel.m4a"] },
       { key: INN_TRACK.key, url: ["/audio/music/inn.m4a"] },
     ]);
-    expect(art.queued).toEqual([atlasTextureKey("folk-0"), atlasTextureKey("folk-1")]);
+    expect(art.queued).toEqual([atlasTextureKey("folk-0"), atlasTextureKey("folk-1"), atlasTextureKey("folk-2")]);
   });
 
   it("should enter the hub as without music when the track fails to load", () => {

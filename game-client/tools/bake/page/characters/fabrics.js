@@ -195,7 +195,7 @@ function patchedWool(tone, patches, { dirt = 0.5, seed = 31 } = {}) {
   );
 }
 
-function linen(tone, { dirt = 0.25, seed = 9 } = {}) {
+export function linen(tone, { dirt = 0.25, seed = 9 } = {}) {
   return paint(
     (x, y) => {
       const wx = 0.5 + 0.5 * Math.sin((x * Math.PI) / 2);
@@ -460,6 +460,13 @@ export const FOLK_PALETTES = {
   slate: { cloth: mix("slate", "necrotic", 0.3), under: mix("barrowBrown", "barrowDeep", 0.45), hair: mix("pitch", "barrowDeep", 0.45) },
   green: { cloth: mix("arcaneDeep", "barrowBrown", 0.4), under: mix("barrowBrown", "barrowDeep", 0.5), hair: mix("ember", "barrowDeep", 0.6) },
   flax: { cloth: mix("vellumDark", "slate", 0.45), under: mix("barrowDeep", "arcaneDeep", 0.3), hair: mix("vellumDark", "brass", 0.4) },
+  // Ain Veshan's robes (FS-R1SG7 §J R43; folk.js `resident("robe")`), appended so the palettes above
+  // keep their seeds: `cloth` the robe, `under` the head wrap and the sash. Each robe stands off the
+  // town's sun-pale sand by its wrap: sand robe under a madder-brown wrap, indigo under undyed
+  // linen, ochre under a dark umber
+  sand: { cloth: mix(mix("vellumDark", "barrowBrown", 0.3), "oxbloodText", 0.1), under: mix(mix("pigmentMadder", "barrowDeep", 0.45), "barrowBrown", 0.15), hair: mix("pitch", "barrowDeep", 0.5) },
+  indigo: { cloth: mix(mix("pigmentLapis", "umbra", 0.42), "barrowDeep", 0.22), under: mix(mix("vellumDark", "vellum", 0.35), "barrowBrown", 0.1), hair: mix("vellumDark", "slateLight", 0.55) },
+  ochre: { cloth: mix(mix("pigmentOchre", "ember", 0.22), "barrowBrown", 0.22), under: mix(mix("barrowDeep", "umber", 0.4), "slate", 0.15), hair: mix("pitch", "barrowDeep", 0.3) },
 };
 
 const FOLK_SETS = {};

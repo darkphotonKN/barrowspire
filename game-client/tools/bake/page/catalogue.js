@@ -165,6 +165,8 @@ import { wildCrag, wildHill, wildMountain } from "./models/wilds.js";
 // FS-R1SG7 §J R41 (I-R1SG7-1): Ain Veshan's props
 import { FLOW, dovecote as veshanDovecote, dryShaft, fountain as veshanFountain, shrine as veshanShrine } from "./models/veshan.js";
 import { ADOBE_SKIN } from "./models/adobe.js";
+// FS-R1SG7 §J R43 (I-R1SG7-3): Ain Veshan's folk in desert dress
+import { DESERT_FOLK } from "./characters/folk.js";
 import { SARCOPHAGUS_OPENING, burialUrn, canopicJars, glyphSlab, goldHeap, sarcophagus, tombPost, tombRubble, tombWall } from "./models/tomb.js";
 import { CAST } from "./characters/cast.js";
 import { FOLK, MERCHANT } from "./characters/folk.js";
@@ -1663,6 +1665,26 @@ function adobeSheets() {
 }
 // ── end FS-R1SG7 adobe ──
 
+// ── FS-R1SG7 §J R43 (I-R1SG7-3): Ain Veshan's folk ──
+/**
+ * The town's folk: the robe build in its sand, indigo and ochre palettes and Tamsa, the Keeper of
+ * the Spring, in the folk group on a page after the committed folk pages (`appendPage` tier 2), so
+ * folk-0 and folk-1 keep their bytes. Last in the catalogue, so every folk sheet before them bakes
+ * as it did.
+ */
+function desertFolkSheets() {
+  return DESERT_FOLK.map((c) => ({
+    name: c.sheet,
+    group: c.group,
+    kind: "character",
+    build: c.build,
+    animations: c.animations,
+    appendPage: c.appendPage,
+    source: `authored: tools/bake/page/characters/folk.js#${c.fn}`,
+  }));
+}
+// ── end FS-R1SG7 folk ──
+
 export const CATALOGUE = [
   ...groundSheets(),
   ...natureSheets(),
@@ -1711,4 +1733,6 @@ export const CATALOGUE = [
   ...veshanSheets(),
   // FS-R1SG7 §J R42: Ain Veshan's adobe hut kit, on its own group
   ...adobeSheets(),
+  // FS-R1SG7 §J R43: Ain Veshan's folk, on a folk page of their own
+  ...desertFolkSheets(),
 ].map((s) => ({ licence: LICENCE, ...s }));

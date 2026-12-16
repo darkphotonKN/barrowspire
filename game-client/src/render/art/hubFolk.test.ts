@@ -114,6 +114,13 @@ describe("folkLook", () => {
       expect(folkLook(resident("bog_witch"), BAKED)).toEqual({ sheet: DEFAULT_RESIDENT_SHEET, variant: undefined });
     });
 
+    // FS-R1SG7 §G R30: Tamsa, Ain Veshan's Keeper of the Spring, appearance `spring_keeper`
+    it("should draw the spring keeper from folk_spring_keeper once baked, the default villager until then", () => {
+      const withTamsa = sheets({ folk_resident_trousers: ["idle", "walk"], folk_spring_keeper: ["idle", "walk"] });
+      expect(folkLook(resident("spring_keeper"), withTamsa)).toEqual({ sheet: "folk_spring_keeper", variant: undefined });
+      expect(folkLook(resident("spring_keeper"), BAKED)).toEqual({ sheet: DEFAULT_RESIDENT_SHEET, variant: undefined });
+    });
+
     it("should keep drawing builds and palettes as before beside it", () => {
       expect(folkLook(resident("slate_trousers"), BAKED)).toEqual({
         sheet: "folk_resident_trousers",
@@ -235,6 +242,36 @@ describe("the shipped hub folk (public/art/manifest.json)", () => {
       expect(sheet.crown).toBeGreaterThan(manifest.tile.height);
     },
   );
+});
+
+// FS-R1SG7 §G R30, §J R43: Ain Veshan's folk in desert dress (read-only reference:
+// game-server/game-service/internal/game/ain_veshan_map.go, its residents). The robes resolve
+// through `folkLook` unchanged, as a third build; Tamsa is her own sheet. Master Ferrand's
+// `slate_trousers` is the hub's, pinned above.
+const AIN_VESHAN_ROBES = ["sand_robe", "indigo_robe", "ochre_robe"];
+
+describe("the shipped Ain Veshan folk (public/art/manifest.json)", () => {
+  const manifest = JSON.parse(
+    readFileSync(join(__dirname, "../../../public/art/manifest.json"), "utf8"),
+  ) as ArtManifest;
+  const art: FolkSheets = { sheet: (name) => manifest.sheets[name] };
+
+  it("should draw indigo_robe from the robe build in its indigo palette", () => {
+    expect(folkLook(resident("indigo_robe"), art)).toEqual({ sheet: "folk_resident_robe", variant: "indigo" });
+  });
+
+  it("should give each robe palette its own clips, sand the plain ones", () => {
+    const looks = AIN_VESHAN_ROBES.map((a) => folkLook(resident(a), art));
+    expect(looks.map((l) => l.sheet)).toEqual(AIN_VESHAN_ROBES.map(() => "folk_resident_robe"));
+    expect(looks.map((l) => l.variant)).toEqual([undefined, "indigo", "ochre"]);
+    for (const look of looks)
+      for (const clip of ["idle", "walk"])
+        expect(manifest.sheets[look.sheet].animations[folkClip(clip, look.variant)], `${look.variant} ${clip}`).toBeDefined();
+  });
+
+  it("should resolve the spring keeper to the baked folk_spring_keeper, not the fallback", () => {
+    expect(folkLook(resident("spring_keeper"), art)).toEqual({ sheet: "folk_spring_keeper", variant: undefined });
+  });
 });
 
 // FS-S7HGK §E R17: the notice board is an NPC drawn as a baked prop, never a person: no folk sheet,

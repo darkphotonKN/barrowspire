@@ -134,8 +134,8 @@ describe("a scene's atlas pages (FS-C4JWH §A R3, §B R6–R7)", () => {
   });
 
   it.each([
-    ["the hub", SCENE_ART.HubScene, ["folk-0", "folk-1"]],
-    ["greywold_barrens", fieldArt("greywold_barrens"), ["fodder-0", "fodder-1", "creatures-0", "creatures-1", "creatures-2", "creatures-3", "creatures-4", "barrens_kit-0", "castle_exterior-0", "folk-0", "folk-1", "road-0", "undead_knight-0", "undead_knight-1", "wilds_north-0"]],
+    ["the hub", SCENE_ART.HubScene, ["folk-0", "folk-1", "folk-2"]],
+    ["greywold_barrens", fieldArt("greywold_barrens"), ["fodder-0", "fodder-1", "creatures-0", "creatures-1", "creatures-2", "creatures-3", "creatures-4", "barrens_kit-0", "castle_exterior-0", "folk-0", "folk-1", "folk-2", "road-0", "undead_knight-0", "undead_knight-1", "wilds_north-0"]],
   ])("should hold the resident pages plus %s's own", (_scene, groups, own) => {
     expect(sorted(sceneAtlases(manifest, groups))).toEqual(sorted([...RESIDENT_ART_PAGES, ...own]));
   });
@@ -642,7 +642,7 @@ describe("the spec looks' groups (FS-1J1CB §C)", () => {
   it("should hold a look's pages only in a scene whose set names its group (ADR-0088 Decision 3)", () => {
     const grown = withBerserker();
     expect(sorted(sceneAtlases(grown, [...SCENE_ART.HubScene, "knight_berserker"]))).toEqual(
-      sorted([...RESIDENT_ART_PAGES, "folk-0", "folk-1", "knight_berserker-0", "knight_berserker-1", "knight_berserker-2", "knight_berserker-3"]),
+      sorted([...RESIDENT_ART_PAGES, "folk-0", "folk-1", "folk-2", "knight_berserker-0", "knight_berserker-1", "knight_berserker-2", "knight_berserker-3"]),
     );
     expect(outsideScene(grown, [...SCENE_ART.HubScene, "knight_berserker"], ["char_knight_berserker"])).toEqual([]);
     expect(outsideScene(grown, SCENE_ART.HubScene, ["char_knight_berserker"])).toEqual(["char_knight_berserker"]);

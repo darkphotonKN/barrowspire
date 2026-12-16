@@ -17,11 +17,11 @@
 
 import * as THREE from "three";
 import { materials } from "../materials.js";
-import { attach, createRig, jointAt as J, mount } from "./rig.js";
-import { fabrics, folkFabrics, mat, wool } from "./fabrics.js";
+import { attach, createRig, jointAt as J, mount, rigidTube, skinTube } from "./rig.js";
+import { fabrics, folkFabrics, linen, mat, plate, wool } from "./fabrics.js";
 import { pilgrim } from "./encounter.js";
-import { mix } from "../palette.js";
-import { FOLK_ANIMATIONS, pose } from "./clips.js";
+import { color, mix } from "../palette.js";
+import { FOLK_ANIMATIONS, applyPose, pose } from "./clips.js";
 import {
   arms,
   belt,
@@ -39,6 +39,7 @@ import {
   legs,
   neck,
   overTorso,
+  sash,
   shawl,
   shortBeard,
   skirt,
@@ -79,9 +80,11 @@ const RESIDENT_STYLE = {
 
 /**
  * A resident. `trousers`: a cottar or woodcutter in a belted tunic over trousers, shirt sleeves.
- * `skirt`: a goodwife in a long kirtle and shawl, her hair up in a bun.
+ * `skirt`: a goodwife in a long kirtle and shawl, her hair up in a bun. `robe`: a dweller of Ain
+ * Veshan in an ankle-length robe, head wrap and sash, sandalled ({@link robeResident}).
  */
 export function resident(build, palettes) {
+  if (build === "robe") return robeResident(palettes);
   const M = materials();
   const F = fabrics();
   const { P, use, variants } = paletteSlots(palettes);
@@ -783,6 +786,295 @@ export const ROAD_FOLK = [
   { sheet: "folk_road_pilgrim", fn: "roadPilgrim", build: roadPilgrim, group: "folk", animations: FOLK_ANIMATIONS, appendPage: true },
 ];
 // ── end FS-W7RM2 §G R35 ──────────────────────────────────────────────────────────
+
+// ── FS-R1SG7 §J R43 (I-R1SG7-3): Ain Veshan's folk in desert dress ─────────────────────────
+
+/** Tamsa's tones: undyed pale linen, a paler veil, a cord in the spring's water tint, a copper bowl. */
+export const KEEPER_TONES = {
+  robe: mix(mix("vellum", "vellumDark", 0.35), "barrowBrown", 0.1),
+  veil: mix("pigmentBone", "vellum", 0.15),
+  cord: mix(mix("necrotic", "teal", 0.35), "slate", 0.2),
+  copper: mix("copper", "ember", 0.15),
+  water: mix(mix("necrotic", "slate", 0.45), "teal", 0.1),
+};
+
+let KEEPER = null;
+
+/**
+ * Tamsa's own materials, painted once per bake on her first build, after the shared sets it reads
+ * (so no material any other sheet makes moves in creation order).
+ */
+function keeperFabrics() {
+  if (KEEPER) return KEEPER;
+  const D = THREE.DoubleSide;
+  const F = fabrics();
+  const T = KEEPER_TONES;
+  KEEPER = {
+    robe: mat(linen(T.robe, { seed: 871, dirt: 0.3 }), { side: D }),
+    veil: mat(linen(T.veil, { seed: 873, dirt: 0.15 }), { side: D }),
+    cord: mat(linen(T.cord, { seed: 875, dirt: 0.2 }), { rough: 0.9, normal: 1.4 }),
+    copper: mat(plate(T.copper, { dents: 0.25, rust: 0, dirt: 0.35, seed: 877 }), { metal: 0.75, rough: 0.42, side: D }),
+    water: new THREE.MeshStandardMaterial({ color: color(T.water), roughness: 0.15, metalness: 0 }),
+    brow: F.browDark,
+  };
+  return KEEPER;
+}
+
+/** The robe build's body: a little lean, the robe falling straight from the shoulders. */
+function robeRig() {
+  const rig = createRig(1.9, { shoulderW: 0.95, torsoW: 0.93, torsoD: 0.95, hipW: 1.0, limbR: 0.9, armR: 0.88 });
+  rig.hooks = [];
+  skirtBones(rig, { stiffness: 45, drag: 0.26 });
+  return rig;
+}
+
+/** The robe, cut as Ishra's is but stopping at the ankle, so the sandals show under its hem. */
+const robeCut = (hy) => ({ top: hy - 0.005, bottom: 0.05, rTop: [0.1, 0.078], rBottom: [0.146, 0.13], legFollow: 0.5, panels: true, panelWeight: 0.35, segs: 64, trail: 0.015, kneeCover: 0.05 });
+
+/**
+ * Bare feet in sandals: the foot in skin on a dark leather sole, one strap over the instep. Built
+ * as a boot's foot is (anatomy.js `boots`), the sole under it the grounded part.
+ */
+function sandals(rig, skin, leather) {
+  const H = rig.H;
+  for (const s of ["L", "R"]) {
+    const [x, ay] = J(rig, `foot${s}`);
+    const foot = rigidTube(
+      H,
+      [
+        { p: [x, ay - 0.008, -0.034], r: [0.024, 0.022] },
+        { p: [x, ay - 0.01, -0.018], r: [0.027, 0.027] },
+        { p: [x, ay - 0.016, 0.03], r: [0.029, 0.02] },
+        { p: [x, ay - 0.024, 0.07], r: [0.025, 0.014] },
+        { p: [x, ay - 0.028, 0.09], r: [0.016, 0.01] },
+      ],
+      { front: [0, 1, 0], segs: 14, steps: 3 },
+    );
+    foot.computeBoundingBox();
+    const b = foot.boundingBox;
+    attach(rig, `foot${s}`, foot, skin, [0, 0, 0]);
+    const sole = new THREE.BoxGeometry((b.max.x - b.min.x) * 1.12, 0.008 * H, (b.max.z - b.min.z) * 1.06);
+    sole.translate((b.min.x + b.max.x) / 2, b.min.y - 0.003 * H, (b.min.z + b.max.z) / 2);
+    attach(rig, `foot${s}`, sole, leather, [0, 0, 0], { ground: true });
+    const strap = new THREE.BoxGeometry((b.max.x - b.min.x) * 1.08, 0.008 * H, 0.012 * H);
+    strap.translate((b.min.x + b.max.x) / 2, (ay - 0.008) * H, 0.035 * H);
+    attach(rig, `foot${s}`, strap, leather, [0, 0, 0]);
+  }
+}
+
+/**
+ * The head wrap: a full crown wound over the head and tied off at the brow, the cloth drawn round
+ * the sides and the nape with the face open, and its loose end, the tail, thrown back over the left
+ * shoulder to hang down the chest. Returns the meshes, for a palette to recolour.
+ */
+function headWrap(rig, mat) {
+  const H = rig.H;
+  const [, hy, hz] = J(rig, "head");
+  const [, ny] = J(rig, "neck");
+  const r = rig.p.headR;
+  const td = rig.p.torsoD;
+  const out = [];
+  // the crown, full and a little high, tipped back off the brow
+  out.push(attach(rig, "head", new THREE.SphereGeometry(1, 22, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), mat, [0, hy + 0.066, hz - 0.008], { sx: 1.16 * r * H, sy: 1.22 * r * H, sz: 1.16 * r * H, rx: -0.22 }));
+  // the turn of cloth tied round the brow, the wrap's edge over the face
+  const band = new THREE.TorusGeometry(1.13 * r * H, 0.016 * H, 6, 28);
+  band.rotateX(Math.PI / 2);
+  out.push(attach(rig, "head", band, mat, [0, hy + 0.07, hz - 0.006], { rx: -0.22, sz: 1.04 }));
+  // the sides, nape and throat-back, open over the face
+  out.push(attach(rig, "head", new THREE.SphereGeometry(r * 1.17 * H, 22, 12, Math.PI / 2 + 0.62, Math.PI * 2 - 1.24, Math.PI * 0.28, Math.PI * 0.42), mat, [0, hy + 0.055, hz - 0.006], { sy: 1.1 }));
+  // the tail: from behind the left ear, over the left shoulder, down the chest
+  out.push(
+    skinTube(
+      rig,
+      [
+        { p: [0.045, hy + 0.04, hz - 0.055], r: [0.02, 0.009], w: { head: 1 } },
+        { p: [0.07, hy - 0.005, hz - 0.04], r: [0.022, 0.009], w: { head: 0.6, chest: 0.4 } },
+        { p: [0.09, ny - 0.002, -0.012], r: [0.024, 0.009], w: { neck: 0.2, chest: 0.8 } },
+        { p: [0.088, ny - 0.04, 0.07 * td], r: [0.024, 0.008], w: { chest: 1 } },
+        { p: [0.078, ny - 0.1, 0.098 * td], r: [0.021, 0.007], w: { chest: 1 } },
+        { p: [0.072, ny - 0.15, 0.104 * td], r: [0.016, 0.006], w: { chest: 1 } },
+      ],
+      mat,
+      { segs: 8, steps: 4, ground: false, uv: 4 },
+    ),
+  );
+  return out;
+}
+
+/**
+ * Tamsa's veil: a long fall of fine linen over the head, open at the face, flaring from the crown
+ * down over her shoulders as one drape (no neck under it), its back hanging to the small of her
+ * back. The shell covers the crown; the drape, skinned from head to chest, takes it on from the
+ * ears down and lies open at the front over the robe.
+ */
+function headVeil(rig, mat) {
+  const H = rig.H;
+  const [, hy, hz] = J(rig, "head");
+  const [, ny] = J(rig, "neck");
+  const R = rig.p.headR;
+  const sw = rig.p.shoulderW;
+  const td = rig.p.torsoD;
+  const open = 0.85;
+  const shell = new THREE.SphereGeometry(1.3 * R * H, 22, 8, Math.PI / 2 + open, Math.PI * 2 - 2 * open, 0, Math.PI * 0.5);
+  attach(rig, "head", shell, mat, [0, hy + 0.05, hz - 0.002], { sy: 1.1 });
+  skinTube(
+    rig,
+    [
+      { p: [0, hy + 0.05, hz - 0.002], r: [1.3 * R, 1.3 * R], w: { head: 1 } },
+      { p: [0, hy + 0.0, hz - 0.012], r: [1.38 * R, 1.42 * R], w: { head: 0.75, neck: 0.25 } },
+      { p: [0, ny + 0.005, -0.008], r: [0.1 * sw, 0.09 * td], w: { neck: 0.3, chest: 0.7 } },
+      { p: [0, ny - 0.045, -0.004], r: [0.148 * sw, 0.104 * td], w: { chest: 1 } },
+      { p: [0, ny - 0.09, 0], r: [0.156 * sw, 0.108 * td], w: { chest: 1 } },
+    ],
+    mat,
+    { segs: 24, steps: 4, caps: false, ground: false, uv: 4, arc: [-Math.PI / 2 - (Math.PI - open), -Math.PI / 2 + (Math.PI - open)] },
+  );
+  hairFall(rig, mat, { length: 0.3, width: 0.1, depth: 0.1, arc: 1.3 });
+}
+
+/** A shallow copper bowl of water, two hands across, built around its foot. */
+function copperBowl(rig, K) {
+  const H = rig.H;
+  const g = new THREE.Group();
+  const profile = [
+    [0, 0],
+    [0.034, 0.001],
+    [0.06, 0.013],
+    [0.076, 0.03],
+    [0.08, 0.035],
+    [0.075, 0.034],
+    [0.059, 0.017],
+    [0.033, 0.006],
+    [0, 0.005],
+  ].map(([x, y]) => new THREE.Vector2(x * H, y * H));
+  g.add(new THREE.Mesh(new THREE.LatheGeometry(profile, 24), K.copper));
+  const water = new THREE.CircleGeometry(0.068 * H, 20);
+  water.rotateX(-Math.PI / 2);
+  water.translate(0, 0.026 * H, 0);
+  g.add(new THREE.Mesh(water, K.water));
+  return g;
+}
+
+/**
+ * Hangs `thing` between both hands as `hold` poses them: on the chest, level, at the midpoint of
+ * the palms, so it rides the chest's lean and the hands carry it. The rig is posed to find the
+ * spot, then put back as it was.
+ */
+function holdInBothHands(rig, hold, thing) {
+  const H = rig.H;
+  const kept = Object.values(rig.bones).map((b) => [b, b.rotation.clone()]);
+  const body = [rig.body.position.clone(), rig.body.rotation.clone()];
+  applyPose(rig, hold);
+  rig.root.updateMatrixWorld(true);
+  const palm = (s) => rig.bones[`hand${s}`].localToWorld(new THREE.Vector3(0, -0.04 * H, 0.012 * H));
+  const at = palm("L").add(palm("R")).multiplyScalar(0.5);
+  const chest = rig.bones.chest;
+  thing.position.copy(chest.worldToLocal(at));
+  thing.quaternion.copy(chest.getWorldQuaternion(new THREE.Quaternion()).invert());
+  chest.add(thing);
+  for (const [b, rot] of kept) b.rotation.copy(rot);
+  rig.body.position.copy(body[0]);
+  rig.body.rotation.copy(body[1]);
+  rig.root.updateMatrixWorld(true);
+  return thing;
+}
+
+/** The robe build's figure, dressed in `dress` (robe, brow), its head covered by `cover`. */
+function robeFigure(dress, cover, use = (_slot, meshes) => meshes) {
+  const F = fabrics();
+  const rig = robeRig();
+  const [, hy] = J(rig, "hips");
+  const robe = robeCut(hy);
+  use("cloth", torso(rig, dress.robe, { waist: 0.85 }));
+  neck(rig, F.skin, { w: 0.88 });
+  use("cloth", arms(rig, dress.robe, { sleeve: (t) => 1 + 0.4 * THREE.MathUtils.smoothstep(t, 0.55, 0.95) }));
+  legs(rig, F.skin, { under: robe });
+  hands(rig, F.skin, { size: 0.92 });
+  sandals(rig, F.skin, F.leatherDark);
+  head(rig, F.skin, { jaw: 0.9 });
+  use("brow", face(rig, F.face, dress.brow));
+  cover(rig);
+  use("cloth", skirt(rig, dress.robe, robe));
+  return rig;
+}
+
+/** The meshes `build` adds to the rig, for a builder that does not return them. */
+function added(rig, build) {
+  const before = new Set();
+  rig.root.traverse((o) => before.add(o));
+  build();
+  const out = [];
+  rig.root.traverse((o) => o.isMesh && !before.has(o) && out.push(o));
+  return out;
+}
+
+/** An easy, sandalled gait, a little shorter in the stride than the trousered folk's. */
+const ROBE_STYLE = { ...RESIDENT_STYLE, walk: { ...RESIDENT_STYLE.walk, stride: 0.74, knee: 0.9, arms: [0.7, 0.7], twist: 0.7 } };
+
+/**
+ * The robe build (FS-R1SG7 §J R43): an ankle-length robe with wide sleeves, a head wrap with its
+ * tail over the shoulder, a sash knotted at the right hip, sandals. Each palette dyes the robe
+ * (`cloth`) and the wrap and sash (`under`).
+ */
+function robeResident(palettes) {
+  materials();
+  fabrics();
+  const { P, use, variants } = paletteSlots(palettes);
+  const rig = robeFigure({ robe: P.cloth, brow: P.brow }, (r) => use("under", headWrap(r, P.under)), use);
+  use("under", added(rig, () => sash(rig, P.under, { side: "R", pad: 0.008 })));
+  return { rig, style: ROBE_STYLE, variants };
+}
+
+/** Tamsa's hands before her at the waist, cupped under the bowl, the elbows in at her sides. */
+const KEEPER_HOLD = pose({
+  upperArmL: [-0.18, -0.55, -0.1],
+  foreArmL: [-1.05, 0, 0],
+  handL: [0.25, 0, -0.3],
+  upperArmR: [-0.18, 0.55, 0.1],
+  foreArmR: [-1.05, 0, 0],
+  handR: [0.25, 0, 0.3],
+});
+
+/**
+ * Tamsa, the Keeper of the Spring (FS-R1SG7 §J R43; appearance `spring_keeper`): the robe build
+ * re-dressed, an undyed pale linen robe, a long head-veil, a cord at the waist in the water's tint,
+ * and a shallow copper bowl of water held before her in both hands. A resident: no weapon, no
+ * light, nothing amber.
+ */
+export function springKeeper() {
+  materials();
+  fabrics();
+  const K = keeperFabrics();
+  const rig = robeFigure({ robe: K.robe, brow: K.brow }, (r) => headVeil(r, K.veil));
+  belt(rig, K.cord, K.cord, { r: [0.112, 0.094], dy: 0.005 });
+  // the cord's two ends, hanging at her left hip
+  const [, hy] = J(rig, "hips");
+  for (const [dx, len] of [
+    [0.0, 0.12],
+    [0.014, 0.1],
+  ])
+    attach(rig, "hips", new THREE.CylinderGeometry(0.0035 * rig.H, 0.0035 * rig.H, len * rig.H, 5), K.cord, [0.06 + dx, hy - len / 2, 0.088]);
+  holdInBothHands(rig, KEEPER_HOLD, copperBowl(rig, K));
+  const style = {
+    speed: 0.65,
+    hold: KEEPER_HOLD,
+    // a slow, careful step: the bowl is full
+    walk: { stride: 0.66, knee: 0.85, arms: [0.04, 0.04], lean: 0.0, twist: 0.45 },
+    idle: { lean: 0.0 },
+  };
+  return { rig, style };
+}
+
+/**
+ * Ain Veshan's folk sheets: the robe build in its three palettes (`sand` the plain clips) and
+ * Tamsa's own sheet. In the folk group on a page after folk-1's (lib/pack.mjs `appendPage` tier 2),
+ * so neither committed folk page changes its bytes.
+ */
+export const DESERT_FOLK = [
+  { sheet: "folk_resident_robe", fn: "resident", build: () => resident("robe", ["sand", "indigo", "ochre"]) },
+  { sheet: "folk_spring_keeper", fn: "springKeeper", build: springKeeper },
+].map((f) => ({ ...f, group: "folk", animations: FOLK_ANIMATIONS, appendPage: 2 }));
+// ── end FS-R1SG7 §J R43 ──────────────────────────────────────────────────────────
 
 /** The folk as manifest sheets: idle and walk only (FOLK_ANIMATIONS). */
 export const FOLK = [

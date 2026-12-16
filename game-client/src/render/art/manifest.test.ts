@@ -483,6 +483,25 @@ describe("the baked manifest (public/art/manifest.json)", () => {
     }
   });
 
+  // FS-R1SG7 §J R43: Ain Veshan's folk on a folk page after the committed ones, so folk-0 and
+  // folk-1 keep their bytes; the robe build carries its sand palette as the plain clips
+  it("carries the robe build and Tamsa on an appended folk page, each authored in folk.js", () => {
+    for (const [name, fn] of [
+      ["folk_resident_robe", "resident"],
+      ["folk_spring_keeper", "springKeeper"],
+    ]) {
+      const sheet = baked.sheets[name];
+      expect(sheet?.atlas, name).toMatch(/^folk-\d+$/);
+      expect(["folk-0", "folk-1"], name).not.toContain(sheet.atlas);
+      expect(sheet.source, name).toBe(`authored: tools/bake/page/characters/folk.js#${fn}`);
+      expect(sheet.directions, name).toBe(8);
+    }
+    expect(Object.keys(baked.sheets.folk_resident_robe.animations).sort()).toEqual(
+      ["idle", "idle_indigo", "idle_ochre", "walk", "walk_indigo", "walk_ochre"],
+    );
+    expect(Object.keys(baked.sheets.folk_spring_keeper.animations).sort()).toEqual(["idle", "walk"]);
+  });
+
   it("has a generic fallback icon", () => {
     expect(baked.sheets.icon_generic).toBeDefined();
   });

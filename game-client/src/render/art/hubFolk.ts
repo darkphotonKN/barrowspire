@@ -2,7 +2,7 @@
  * Which baked sheet a hub NPC is drawn from (FS-2325V §G): a resident's `appearance` or a
  * function NPC's `function`, as the server sends them, in; a sheet and palette variant out.
  *
- * Residents come in builds ("trousers", "skirt"), one sheet each, and an appearance is
+ * Residents come in builds ("trousers", "skirt", "robe"), one sheet each, and an appearance is
  * `"<palette>_<build>"` (authored in the hub's map data). A build's sheet carries its first
  * palette as the plain `idle` / `walk` clips and every other palette in use as a variant,
  * `idle_<palette>` / `walk_<palette>` ({@link folkClip}), so one authored body serves every
@@ -72,6 +72,9 @@ export const BESPOKE_FOLK_SHEETS: Readonly<Record<string, string>> = {
   road_pilgrim: "folk_road_pilgrim",
   // the Gatewarden's shade at the Greywold Barrens' castle door (FS-94CK3 §I R48), on `barrens_kit`
   gatewarden: "folk_gatewarden",
+  // Tamsa, Ain Veshan's Keeper of the Spring (FS-R1SG7 §G R30, I-R1SG7-3's bake); the town's
+  // other folk wear the robe build (`<palette>_robe`), a build like any other
+  spring_keeper: "folk_spring_keeper",
 };
 
 /** The clips a resident plays: they idle and walk, and never fight or fall. */
