@@ -302,6 +302,10 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
   never on the wire; the client draws it from the zone's golden file. Laid by stamps like the rest
   of a layout. Not a keep-out's **dressing kind** (the `dressing` a wall carries on the wire so the
   client draws a pond as water, a ruin as a ruin, FS-X2F2H §J).
+- **Ground patch** (`FieldGroundPatch`, FS-R1SG7 §C R11) — a rect of a field's ground painted with
+  a look (`paving`, `tilled`): Ain Veshan's plaza and plots. Ground paint like a field road: never
+  blocks, never an entity, never on the wire; the client paints it from the zone's golden file. Not
+  a **dressing entry** (a look at a point) and not a keep-out.
 - **Castle floor plan** (`CastleFloorPlan`, FS-94CK3 §B R10) — a castle floor's bounds tiled by
   **castle cells** on the 40 px grid, plus the **castle doors** between them. Its walls are derived
   from the cells' shared edges less the door gaps, never laid by hand.

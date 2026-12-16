@@ -68,6 +68,11 @@ translation belongs to the surface that renders words.
     **interior**, never an **interior world**.
   - **Way in** — the gate, door or stairs the player last came into a field world by; where they
     reappear after dying there (ADR-0114).
+  - **Hidden gate** (FS-R1SG7) — an outdoor field gate the client draws with nothing: no signpost,
+    no words, no amber ring. It is found only by walking into it, today only in the Ashmar Sands'
+    cleft that leads to Ain Veshan. To the server it is an ordinary gate; hiding is the client's
+    look alone. The field map still marks it once its cell is charted, as any gate. Not a **hidden
+    room** (the Spire's, behind a secret door and off the minimap), and its gate back is not hidden.
   - **Journey** — one trip through linked fields, from leaving the town to coming back; what the
     server settles, once (ADR-0114). Crossing a gate inside a journey is not a settlement.
   - **Field resident** (FS-6J5F3) — a talk-only NPC living in a field. Always "field resident":
