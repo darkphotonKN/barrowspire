@@ -92,6 +92,7 @@ describe("the scene art table (FS-C4JWH §A)", () => {
     expect(fieldArt("gentle_meadows")).toEqual(["wildlife", "folk"]);
     expect(fieldArt("forlorn_fen")).toEqual(["fodder", "fen", "fen_dead", "folk"]);
     expect(fieldArt("ashmar_sands")).toEqual(["folk", "desert", "sands", "wilds_sandstone"]);
+    expect(fieldArt("ain_veshan")).toEqual(["folk", "desert", "veshan"]);
     expect(fieldArt("wayfarers_road")).toEqual(["wildlife", "folk", "road", "bandits", "wilds_hills"]);
     expect(fieldArt("greywold_barrens")).toEqual(["fodder", "creatures", "barrens_kit", "castle_exterior", "folk", "road", "undead_knight", "wilds_north"]);
     expect(fieldArt("varnhold_hall")).toEqual(["castle", "undead_knight"]);

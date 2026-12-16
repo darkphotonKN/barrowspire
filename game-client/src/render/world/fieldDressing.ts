@@ -48,8 +48,11 @@ export type FieldDressingLook = {
    * Keep-outs that stand one prop on their middle, by dressing kind (FS-94CK3 §J R52): a ruined
    * watchtower, a statue, a cairn. The sheet is the field's, so one server kind reads as each field
    * has it (the Barrens' toppled statue, the Sands' half-buried one); `tall` ones fade over a player.
+   * A prop may play one of its sheet's animations, looped (`loop`: Ain Veshan's fountain, FS-R1SG7
+   * §G R26), and may name what it draws as until its sheet is baked (`standIn`): another sheet, or
+   * another kind the look dresses (the fountain as `water`).
    */
-  props?: Readonly<Record<string, { sheet: string; tall: boolean }>>;
+  props?: Readonly<Record<string, PropLook>>;
   /**
    * A crumbled wall (a `ruin` keep-out, R52): wall pieces `{stem}_{x|y}` a tile apart along its long
    * side, their variants by hash, and a pier at each end.
@@ -80,6 +83,16 @@ export type FieldDressingLook = {
     }
 );
 
+/** The one prop a keep-out's kind stands on its middle (FS-94CK3 §J R52; FS-R1SG7 §G R26). */
+export interface PropLook {
+  sheet: string;
+  tall: boolean;
+  /** The sheet's animation it plays, looped; shown at its first frame under reduced motion. */
+  loop?: string;
+  /** What it draws as until `sheet` is baked: another sheet, or the keep-out dressed as another kind. */
+  standIn?: { sheet: string } | { kind: string };
+}
+
 /**
  * A keep-out as the server sends it: its rect and, where it names one, its dressing kind (the
  * wall's optional `dressing`, FS-X2F2H §Change: A sprawling Meadows R73).
@@ -96,6 +109,8 @@ export interface FieldPiece {
   tall: boolean;
   /** The sheet's animation, where it is not the sheet's one (a tent's variant). */
   animation?: string;
+  /** Plays `animation` on a loop rather than holding its frame (Ain Veshan's fountain, FS-R1SG7 §G R26). */
+  loop?: true;
   /** A light the piece casts that its sheet does not declare (the campfire's flame, FS-W7RM2 §F R28). */
   light?: ArtLight;
 }
@@ -491,11 +506,49 @@ export function planWaterTiles(surfaces: readonly WaterSurface[], sheet: string,
   return pieces;
 }
 
+/** What the art has baked, and whether the player asked for less motion: how a prop is drawn. */
+export interface PropArt {
+  baked: (sheet: string) => boolean;
+  /** Reduced motion: a looping prop holds its first frame. */
+  still: boolean;
+}
+
+/** The prop the look stands on `kind`, where it names one. */
+const propOf = (look: FieldDressingLook, kind: string | undefined): PropLook | undefined =>
+  kind !== undefined && look.props && Object.hasOwn(look.props, kind) ? look.props[kind] : undefined;
+
+/**
+ * Each keep-out whose kind's prop is not yet baked and stands in as another kind, as that kind:
+ * Ain Veshan's fountain as `water` (FS-R1SG7 §G R26), so its still water and its reeds are laid as
+ * any pool's. Every other keep-out as it came.
+ */
+export function standInKinds(keepOuts: readonly KeepOut[], look: FieldDressingLook, baked: (sheet: string) => boolean): KeepOut[] {
+  return keepOuts.map((k) => {
+    const prop = propOf(look, k.dressing);
+    return prop?.standIn && "kind" in prop.standIn && !baked(prop.sheet) ? { ...k, dressing: prop.standIn.kind } : k;
+  });
+}
+
+/**
+ * A kind's prop on `at` (R52): its own sheet once baked, playing its loop unless the player asked
+ * for less motion (then at the loop's first frame); until baked, its stand-in sheet where it names
+ * one, else its own, which the scene leaves undrawn.
+ */
+function propPiece(prop: PropLook, at: Point, art: PropArt): FieldPiece {
+  if (!art.baked(prop.sheet) && prop.standIn && "sheet" in prop.standIn) return { sheet: prop.standIn.sheet, index: 0, at, tall: prop.tall };
+  const piece: FieldPiece = { sheet: prop.sheet, index: 0, at, tall: prop.tall };
+  if (prop.loop === undefined) return piece;
+  return art.still ? { ...piece, animation: prop.loop } : { ...piece, animation: prop.loop, loop: true };
+}
+
+/** Everything baked, and moving: how a plan reads a prop when its caller does not say. */
+const ALL_BAKED: PropArt = { baked: () => true, still: false };
+
 /**
  * The dressing on each keep-out, by its kind first (R74): still water, a hedgerow, a wolf den, a
  * crumbled wall, a camp's fire or tent (FS-W7RM2 §F R28), or the one prop the look stands on its kind
  * (a watchtower, a statue, a cairn; FS-94CK3 §J R52), where the keep-out names one and the field's
- * look dresses it. Otherwise by size: a small one is a rock outcrop of one to three stones; a larger
+ * look dresses it, drawn as `art` has it baked ({@link propPiece}). Otherwise by size: a small one is a rock outcrop of one to three stones; a larger
  * one is a grove of two to four trees (or as many low pieces, which never fade over a player) with a
  * bush at its foot. Every piece's foot lies inside its keep-out, so nothing stands on ground the
  * server lets anyone walk, save a camp's bedroll and crates, which lie low round its fire.
@@ -504,6 +557,7 @@ export function planKeepOutDressing(
   keepOuts: readonly KeepOut[],
   look: FieldDressingLook,
   seed: number,
+  art: PropArt = ALL_BAKED,
 ): FieldPiece[] {
   const pieces: FieldPiece[] = [];
   const joins = waterJoins(keepOuts);
@@ -528,9 +582,9 @@ export function planKeepOutDressing(
       pieces.push(...planCamp(rect, look.camp, keepOuts, seed));
       continue;
     }
-    const prop = rect.dressing !== undefined && look.props && Object.hasOwn(look.props, rect.dressing) ? look.props[rect.dressing] : undefined;
+    const prop = propOf(look, rect.dressing);
     if (prop) {
-      pieces.push({ sheet: prop.sheet, index: 0, at: middle(rect), tall: prop.tall });
+      pieces.push(propPiece(prop, middle(rect), art));
       continue;
     }
     const area = rect.width * rect.height;

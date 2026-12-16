@@ -15,7 +15,7 @@ import {
   type Facing8,
   type Point,
 } from "@/render/iso";
-import { addHeadSprite, artSprite, cachedArt, onDemandArt, preloadArt, registerArt } from "@/render/art/phaser";
+import { addHeadSprite, artSprite, cachedArt, onDemandArt, preloadArt, registerArt, showArt } from "@/render/art/phaser";
 import { fieldArt, type SceneGroups } from "@/render/art/sceneArt";
 import { SpecLooks, containedBodies, withOwnLook } from "@/render/art/specLooks";
 import { Auras } from "@/render/effects/aura";
@@ -59,6 +59,7 @@ import {
   planFenKeepOuts,
   planFenLandmarks,
   planGoldenDressing,
+  planGroundPatches,
   planKeepOutDressing,
   planPatchGrowth,
   planRoadHome,
@@ -74,6 +75,7 @@ import {
   showState,
   splitBuildings,
   splitCastle,
+  standInKinds,
   standSheet,
   tileHash,
   torchRadius,
@@ -223,6 +225,8 @@ const FIELD_SIZE: Record<FieldId, { width: number; height: number }> = {
   wayfarers_road: { width: 6400, height: 4000 },
   // constants.AshmarSandsMapWidth/Height (FS-RSRDG §A R1, R9; ashmarSands.golden.json's mapSize)
   ashmar_sands: { width: 6000, height: 4800 },
+  // constants.AinVeshanMapWidth/Height (FS-R1SG7 §A R1, §G R25; ainVeshan.golden.json's mapSize)
+  ain_veshan: { width: 3200, height: 2400 },
   // constants.GreywoldBarrensMapWidth/Height (FS-94CK3 §C R15; varnhold.golden.json's mapSize)
   greywold_barrens: { width: 5600, height: 4800 },
   // game.VarnholdFloorWidth/Height, each floor's (FS-94CK3 §F R27; varnhold.golden.json's mapSize)
@@ -1569,11 +1573,14 @@ export class FieldScene extends Phaser.Scene {
       const stands = fen ? planFenKeepOuts(keepOuts, fen, seed).stands : keepOuts;
       // a castle floor's rooms laid in their own floors over its halls' stone (FS-94CK3 §J R54)
       const castleFloor = this.look.castleFloor;
+      const patches = this.look.groundPatches;
       const overlay = fen
         ? planFenGround(keepOuts, fen)
         : castleFloor
           ? planRoomFloors(castleFloor.look.rooms[castleFloor.floor], seed)
-          : this.look.barrens && planBrokenPaving(this.look.barrens.roads, this.look.barrens.paving, seed);
+          : patches
+            ? planGroundPatches(patches.patches, patches.looks, seed)
+            : this.look.barrens && planBrokenPaving(this.look.barrens.roads, this.look.barrens.paving, seed);
       this.groundLayer = new GroundLayer(this, this.art, {
         width,
         height,
@@ -1582,7 +1589,7 @@ export class FieldScene extends Phaser.Scene {
         paths,
         litter: this.look.stands ? stands : (barrens?.grass ?? []),
         // a fen's bog water and boardwalks (FS-T1V3G §C R20, R21); the Barrens' broken paving (FS-94CK3 §J R51);
-        // a castle floor's rooms (FS-94CK3 §J R54)
+        // a castle floor's rooms (FS-94CK3 §J R54); Ain Veshan's paving and tilled plots (FS-R1SG7 §G R26)
         ...(overlay ? { overlay } : {}),
         ...(wild ? { wild: wild.flat } : {}),
         // outdoors the ground runs on over the camera's reach; indoors it fades into pitch (FS-J08ZC §B R5, R7)
@@ -1671,12 +1678,14 @@ export class FieldScene extends Phaser.Scene {
     // a castle floor's walls by kind: its partitions, its furniture and furnishing slots, and only what
     // the castle does not know left to the interior's clutter (FS-94CK3 §J R54, R55, R58)
     const interior = this.look.castleFloor && this.drawCastleFloor(walls, outside, seed);
-    const keepOuts = interior ? interior.rest : outside;
+    const has = (sheet: string) => this.art.has(sheet);
+    // a kind whose prop is not baked yet may stand in as another kind: Ain Veshan's fountain as water (FS-R1SG7 §G R26)
+    const kept = interior ? interior.rest : outside;
+    const keepOuts = this.look.dressing ? standInKinds(kept, this.look.dressing, has) : kept;
     // a road golden's crossings: a bridge or a ford, the stream's water run on under it (FS-W7RM2 §F R30)
     const crossings = this.look.roads ? planCrossings(this.look.roads, keepOuts) : { pieces: [], water: [] };
     if (this.look.dressing?.water) this.drawStillWater(keepOuts, this.look.dressing.water, crossings.water);
     if (this.look.dressing?.den) this.drawDenHollows(keepOuts, this.look.dressing.den.hollow);
-    const has = (sheet: string) => this.art.has(sheet);
     // a fen dresses its water and ruins by kind and stands its landmarks from its golden; the rest
     // are its dead stands (FS-T1V3G §C R20–R25)
     const fen = this.look.fen && planFenKeepOuts(keepOuts, this.look.fen, seed);
@@ -1695,7 +1704,7 @@ export class FieldScene extends Phaser.Scene {
             tint: stands.tint?.[tree.sheet],
           })),
         ]
-      : planKeepOutDressing(keepOuts, this.look.dressing, seed)));
+      : planKeepOutDressing(keepOuts, this.look.dressing, seed, { baked: has, still: prefersReducedMotion() })));
     pieces.push(...crossings.pieces);
     // a golden's dressing at its points by look: the Sands' dunes flat under every body (FS-RSRDG §E R32)
     if (this.look.goldenDressing) pieces.push(...planGoldenDressing(this.look.goldenDressing, seed));
@@ -1718,6 +1727,8 @@ export class FieldScene extends Phaser.Scene {
       });
       // a campfire's flame: its halo and pool on the light-map, as a torch's (FS-W7RM2 §F R28)
       if (light) this.lightMap?.add(light);
+      // a looping prop plays (Ain Veshan's fountain, FS-R1SG7 §G R26); under reduced motion the plan holds its first frame
+      if (piece.loop) showArt(sprite, this.art, piece.sheet, { animation: piece.animation });
       if (piece.tint !== undefined) sprite.setTint(piece.tint);
       if (piece.flat) sprite.setDepth(UNDERFOOT_DEPTH);
       if (piece.tall) this.occluders.add([sprite]);

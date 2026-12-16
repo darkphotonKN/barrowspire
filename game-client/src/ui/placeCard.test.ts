@@ -25,4 +25,11 @@ describe("placeCard (FS-PQ2TW R19, R23)", () => {
     for (const [gate, id] of Object.entries(FIELD_IDS) as [FieldDestination, FieldId][])
       expect(PLACE_CARDS.field[id].title).toBe(FIELD_NAMES[gate]);
   });
+
+  it("should name Ain Veshan for its spring, and never say how it runs (FS-R1SG7 §G R28)", () => {
+    expect(placeCard({ world: "field", field: "ain_veshan" })).toEqual({
+      title: "Ain Veshan",
+      line: "Veshani's spring. It has never once run dry.",
+    });
+  });
 });

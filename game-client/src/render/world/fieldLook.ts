@@ -26,6 +26,7 @@ import {
 import { atValue, mix } from "@/utils/canvasPalette";
 import { BARROW_HEX } from "@/utils/theme";
 import { BARRENS_FURNISHINGS, BARRENS_GRASS, BARRENS_ROADS, type BarrensLook } from "./barrensRoads";
+import { AIN_VESHAN_DRESSING, AIN_VESHAN_PATCHES, type GroundPatch, type GroundPatchLooks } from "./ainVeshan";
 import { CASTLE_FLOORS, CASTLE_HALLS, CASTLE_INTERIOR, type CastleFloor, type CastleInteriorLook } from "./castleDressing";
 import type { CastleLook } from "./castleExterior";
 import { FEN_DRESSING, type FenLook } from "./fenDressing";
@@ -83,6 +84,11 @@ interface FieldLookBase {
    * ripples, bones, scrub and reeds. Only the Sands has one.
    */
   goldenDressing?: GoldenDressingLook;
+  /**
+   * Ground patches a golden lays (FS-R1SG7 §G R26): each patch, and by its look the sheet and shade
+   * it is laid in over the field's ground as overlay tiles. Only Ain Veshan has them.
+   */
+  groundPatches?: { patches: readonly GroundPatch[]; looks: GroundPatchLooks };
   /**
    * How far the player's torch reaches here, in world px (FS-RSRDG §E R34, §Change: Owner review 2026-12-06 OR9: a tomb's 210); absent,
    * {@link PLAYER_TORCH}'s 260. A look value, never a rule: what anyone can see or hit is unchanged.
@@ -378,6 +384,53 @@ export const SANDS_LOOK = {
 } satisfies FieldLook;
 
 /**
+ * Ain Veshan (FS-R1SG7 §G R26): the Sands' own sun-pale sand under the Sands' warm daylight, roadless,
+ * and still: no heat shimmer over it, one more quiet wrongness. The plaza is paved in the town house's
+ * flagstone floor turned sandstone, the plots round it the outdoor grass turned a deep irrigated green,
+ * both laid from the golden's patches. Its keep-outs by kind: the oasis water as the Sands' pool with
+ * reeds at its edge, palms, and the town's own fountain (playing its `flow`), shrine, dry shaft and
+ * dovecote, each in a desert-kit stand-in until baked, the fountain as water filling its rect; any
+ * other kind sandstone outcrops, as the Sands. The golden's crops lie flat in rows, its reeds and scrub
+ * stand low. The markers wear the field outline, as in every field.
+ */
+export const AIN_VESHAN_LOOK = {
+  ground: SANDS_LOOK.ground,
+  ambient: SANDS_LOOK.ambient,
+  roadless: true,
+  dressing: {
+    clutter: SANDS_LOOK.dressing.clutter,
+    undergrowth: [],
+    rocks: SANDS_LOOK.dressing.rocks,
+    water: SANDS_LOOK.dressing.water,
+    props: {
+      palm: SANDS_LOOK.dressing.props.palm,
+      fountain: { sheet: "veshan_fountain", tall: true, loop: "flow", standIn: { kind: "water" } },
+      shrine: { sheet: "veshan_shrine", tall: false, standIn: { sheet: "desert_stele" } },
+      shaft: { sheet: "veshan_shaft", tall: false, standIn: { sheet: "desert_well_stone" } },
+      dovecote: { sheet: "veshan_dovecote", tall: true, standIn: { sheet: "desert_obelisk" } },
+    },
+  },
+  goldenDressing: {
+    entries: AIN_VESHAN_DRESSING,
+    sheets: {
+      // the irrigated rows: the nature kit's grass tufts, flat underfoot
+      crops: { sheet: "decal_grass_tuft", flat: true },
+      reeds: SANDS_LOOK.goldenDressing.sheets.reeds,
+      scrub: SANDS_LOOK.goldenDressing.sheets.scrub,
+    },
+  },
+  groundPatches: {
+    patches: AIN_VESHAN_PATCHES,
+    looks: {
+      // worn sandstone flags: the town house's floor, warmed toward the desert kit's stone
+      paving: { sheet: OUTDOOR_GROUND.floor, shade: atValue(mix(BARROW_HEX.amberBright, BARROW_HEX.vellum, 0.45), 1) },
+      // the grass deep and wet-green, against all that sand
+      tilled: { sheet: "ground_grass", shade: atValue(mix(BARROW_HEX.arcaneDeep, BARROW_HEX.arcane, 0.35), 0.62) },
+    },
+  },
+} satisfies FieldLook;
+
+/**
  * An interior world (CONTEXT.md "Interior world"; FS-JMQ16 §H R34; ADR-0113): dark, lit by the
  * player's own torch and whatever burns inside. The tower interior's ambient (FS-8RBQY §B.6), darker than a run outdoors;
  * its worn flags, nothing growing; no daylight mist; black past its map. Its keep-outs stand the
@@ -499,6 +552,7 @@ export const FIELD_LOOKS: Partial<Record<FieldId, FieldLook>> = {
   wayfarers_road: WAYFARERS_LOOK,
   greywold_barrens: BARRENS_LOOK,
   ashmar_sands: SANDS_LOOK,
+  ain_veshan: AIN_VESHAN_LOOK,
   ...Object.fromEntries([...INTERIOR_FIELDS].map((id) => [id, INTERIOR_WORLD_LOOK])),
   ...CASTLE_FLOOR_LOOKS,
   ...TOMB_LOOKS,

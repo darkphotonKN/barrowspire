@@ -118,6 +118,13 @@ export {
   type StrewnPiece,
 } from "./sandsDressing";
 export {
+  AIN_VESHAN_DRESSING,
+  AIN_VESHAN_PATCHES,
+  planGroundPatches,
+  type GroundPatch,
+  type GroundPatchLooks,
+} from "./ainVeshan";
+export {
   WAYFARERS_ROADS,
   planBareSignposts,
   planCrossings,
@@ -177,10 +184,13 @@ export {
   planRoadHome,
   planStillWater,
   planWaterTiles,
+  standInKinds,
   type DenHollow,
   type FieldDressingLook,
   type FieldPiece,
   type KeepOut,
+  type PropArt,
+  type PropLook,
   type RoadHome,
   type WaterSurface,
 } from "./fieldDressing";

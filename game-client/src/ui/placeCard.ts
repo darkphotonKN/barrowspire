@@ -35,6 +35,8 @@ export const PLACE_CARDS: { hub: CardWords; field: Record<FieldId, CardWords>; f
     wayfarers_road: { title: "The Wayfarers' Road", line: "Many walked this road. Fewer walk it now." },
     // FS-RSRDG §E R37's name
     ashmar_sands: { title: "The Ashmar Sands", line: "Sand to every edge of the sky, and old kings asleep under it." },
+    // FS-R1SG7 §G R28: the Sands' hidden cleft gate wears this title too, though it is never drawn (§H R38)
+    ain_veshan: { title: "Ain Veshan", line: "Veshani's spring. It has never once run dry." },
     // FS-94CK3 §J R49's name
     greywold_barrens: { title: "The Greywold Barrens", line: "Ash on the wind, and a castle whose dead still keep their oath." },
     // FS-94CK3 §J R49's names, tuned (its copy is a starting value): "Castle Varnhold: the …" overflows

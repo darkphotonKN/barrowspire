@@ -3,6 +3,7 @@ import { shippedManifest } from "@/render/art/artLoader.standin";
 import { sheetAtlases } from "@/render/art/manifest";
 import { fieldArt, sceneAtlases } from "@/render/art/sceneArt";
 import {
+  AIN_VESHAN_LOOK,
   BARRENS_LOOK,
   CASTLE_FLOOR_LOOKS,
   FIELD_LOOKS,
@@ -24,6 +25,7 @@ import { CASTLE_FLOORS, CASTLE_INTERIOR } from "./castleDressing";
 import { TOMB_DRESSING, TOMB_FIELDS, TOMB_KIT } from "./tombDressing";
 import { TOMB_WALLS } from "./walls";
 import { SANDS_DRESSING } from "./sandsDressing";
+import { AIN_VESHAN_DRESSING, AIN_VESHAN_PATCHES } from "./ainVeshan";
 import { WAYFARERS_ROADS } from "./wayfarersRoad";
 
 describe("fieldLook (FS-X2F2H §Requirements 54)", () => {
@@ -123,10 +125,48 @@ describe("the Ashmar Sands look (FS-RSRDG §E R32)", () => {
     expect(SANDS_LOOK.goldenDressing.entries).toBe(SANDS_DRESSING);
     expect(SANDS_LOOK.roadless).toBe(true);
     expect("roads" in SANDS_LOOK).toBe(false);
-    for (const [id, look] of Object.entries(FIELD_LOOKS).filter(([id]) => id !== "ashmar_sands")) {
+    // Ain Veshan, the Sands' re-tinted kit, is roadless and strews its own golden too (FS-R1SG7 §G R26)
+    for (const [id, look] of Object.entries(FIELD_LOOKS).filter(([id]) => id !== "ashmar_sands" && id !== "ain_veshan")) {
       expect(look!.roadless, id).toBeUndefined();
       expect(look!.goldenDressing, id).toBeUndefined();
     }
+  });
+});
+
+describe("Ain Veshan's look (FS-R1SG7 §G R26)", () => {
+  it("should draw the town on the Sands' sand in the Sands' daylight, roadless and still, from its own golden", () => {
+    expect(fieldLook("ain_veshan")).toBe(AIN_VESHAN_LOOK);
+    expect(AIN_VESHAN_LOOK.ground).toEqual(SANDS_LOOK.ground);
+    expect(AIN_VESHAN_LOOK.ambient).toBe(SANDS_LOOK.ambient);
+    expect(AIN_VESHAN_LOOK.roadless).toBe(true);
+    expect("mist" in AIN_VESHAN_LOOK).toBe(false);
+    expect(AIN_VESHAN_LOOK.goldenDressing.entries).toBe(AIN_VESHAN_DRESSING);
+    expect(AIN_VESHAN_LOOK.groundPatches.patches).toBe(AIN_VESHAN_PATCHES);
+    expect(Object.keys(AIN_VESHAN_LOOK.groundPatches.looks).sort()).toEqual(["paving", "tilled"]);
+    for (const [id, look] of Object.entries(FIELD_LOOKS).filter(([id]) => id !== "ain_veshan"))
+      expect(look!.groundPatches, id).toBeUndefined();
+  });
+
+  it("should draw every sheet it names, and every stand-in, from a page the town holds", () => {
+    const manifest = shippedManifest();
+    const held = new Set(sceneAtlases(manifest, fieldArt("ain_veshan")));
+    const { dressing, goldenDressing, groundPatches } = AIN_VESHAN_LOOK;
+    const props = Object.values(dressing.props);
+    const sheets = [
+      ...dressing.rocks,
+      ...dressing.clutter,
+      ...dressing.water.reeds,
+      dressing.water.sheet,
+      ...props.map((p) => p.sheet),
+      ...props.flatMap((p) => ("standIn" in p && "sheet" in p.standIn ? [p.standIn.sheet] : [])),
+      ...Object.values(goldenDressing.sheets).map((s) => s.sheet),
+      ...Object.values(groundPatches.looks).map((l) => l.sheet),
+    ];
+    // a sheet still waiting on its bake is drawn as its stand-in: only what is in the manifest is held to a page
+    for (const sheet of sheets.filter((s) => Object.hasOwn(manifest.sheets, s)))
+      for (const atlas of sheetAtlases(manifest.sheets[sheet])) expect(held.has(atlas), `${sheet} on ${atlas}`).toBe(true);
+    // every stand-in is baked already: art never blocks the town (charter)
+    for (const p of props) if ("standIn" in p && "sheet" in p.standIn) expect(Object.hasOwn(manifest.sheets, p.standIn.sheet), p.standIn.sheet).toBe(true);
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Point, Rect } from "@/render/iso";
-import { BARRENS_LOOK, INTERIOR_WORLD_LOOK, MEADOWS_LOOK, SANDS_LOOK, WAYFARERS_LOOK } from "./fieldLook";
+import { AIN_VESHAN_LOOK, BARRENS_LOOK, INTERIOR_WORLD_LOOK, MEADOWS_LOOK, SANDS_LOOK, WAYFARERS_LOOK } from "./fieldLook";
 import {
   ROAD_HALF_WIDTH,
   planDenHollows,
@@ -8,6 +8,7 @@ import {
   planRoadHome,
   planStillWater,
   planWaterTiles,
+  standInKinds,
   waterJoins,
   type FieldPiece,
   type KeepOut,
@@ -251,6 +252,53 @@ describe("planKeepOutDressing: the Sands' keep-outs by kind (FS-RSRDG §E R32)",
     const pieces = planKeepOutDressing([OASIS], look, SEED);
     expect(pieces.length).toBeGreaterThan(0);
     expect(pieces.every((p) => p.sheet === "desert_reeds" && !p.tall)).toBe(true);
+  });
+});
+
+describe("planKeepOutDressing: Ain Veshan's keep-outs by kind (FS-R1SG7 §G R26)", () => {
+  /** One of each of the town's kinds, as `ain_veshan_map.go` lays them: a fixture only. */
+  const FOUNTAIN: KeepOut = { x: 1500, y: 1100, width: 200, height: 200, dressing: "fountain" };
+  const KINDS: KeepOut[] = [
+    FOUNTAIN,
+    { x: 1300, y: 950, width: 60, height: 60, dressing: "shrine" },
+    { x: 1800, y: 950, width: 60, height: 60, dressing: "shaft" },
+    { x: 1900, y: 1300, width: 60, height: 60, dressing: "dovecote" },
+    { x: 900, y: 600, width: 40, height: 40, dressing: "palm" },
+    { x: 400, y: 400, width: 40, height: 40, dressing: "sandstorm" },
+  ];
+  const look = AIN_VESHAN_LOOK.dressing;
+  const all = () => true;
+  const none = () => false;
+
+  it("should stand each kind as its own sheet once baked, the fountain playing its flow, an unknown kind as sandstone", () => {
+    const pieces = planKeepOutDressing(standInKinds(KINDS, look, all), look, SEED, { baked: all, still: false });
+    expect(pieces.map((p) => p.sheet)).toEqual(["veshan_fountain", "veshan_shrine", "veshan_shaft", "veshan_dovecote", "desert_palm", "desert_outcrop"]);
+    expect(pieces[0]).toMatchObject({ animation: "flow", index: 0, loop: true, at: { x: 1600, y: 1200 } });
+    expect(pieces.slice(1).every((p) => p.loop === undefined)).toBe(true);
+    expect(planStillWater(standInKinds(KINDS, look, all))).toEqual([]);
+  });
+
+  it("should draw each in its stand-in until its sheet is baked: the fountain as water filling its rect", () => {
+    const kept = standInKinds(KINDS, look, none);
+    expect(kept[0]).toEqual({ ...FOUNTAIN, dressing: "water" });
+    expect(planStillWater(kept)).toHaveLength(1);
+    const pieces = planKeepOutDressing(kept, look, SEED, { baked: none, still: false });
+    const standing = pieces.filter((p) => p.sheet !== "desert_reeds");
+    expect(standing.map((p) => p.sheet)).toEqual(["desert_stele", "desert_well_stone", "desert_obelisk", "desert_palm", "desert_outcrop"]);
+    expect(pieces.every((p) => p.loop === undefined && p.animation === undefined)).toBe(true);
+    // the reeds stand at the fountain's water, none of it in the plain kinds' rects
+    expect(pieces.filter((p) => p.sheet === "desert_reeds").every((p) => inside(p.at, FOUNTAIN))).toBe(true);
+  });
+
+  it("should show the fountain's flow at its first frame, never playing it, under reduced motion", () => {
+    const [fountain] = planKeepOutDressing([FOUNTAIN], look, SEED, { baked: all, still: true });
+    expect(fountain).toMatchObject({ sheet: "veshan_fountain", animation: "flow", index: 0 });
+    expect(fountain.loop).toBeUndefined();
+  });
+
+  it("should leave every other field's keep-outs as their kinds, whatever is baked", () => {
+    const statue: KeepOut = { x: 0, y: 0, width: 100, height: 100, dressing: "statue" };
+    expect(standInKinds([statue], SANDS_LOOK.dressing, none)).toEqual([statue]);
   });
 });
 

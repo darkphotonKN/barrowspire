@@ -2,6 +2,7 @@ import type { FieldId } from "@/assets/types/client";
 import { classDefaults } from "@/data/classDefaults";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetHeldForTests } from "@/audio/sfxSetting";
+import ainVeshanGolden from "@/render/world/ainVeshan.golden.json";
 import ashmarSandsGolden from "@/render/world/ashmarSands.golden.json";
 import tombsGolden from "@/render/world/tombs.golden.json";
 import varnholdGolden from "@/render/world/varnhold.golden.json";
@@ -1232,6 +1233,7 @@ describe("FieldScene the fields' sizes, as the server builds them (FS-X2F2H §Ch
 
   it.each<[string, FieldId, { mapSize: { w: number; h: number } }]>([
     ["the Ashmar Sands", "ashmar_sands", ashmarSandsGolden], // FS-RSRDG §A R9, §E R37
+    ["Ain Veshan", "ain_veshan", ainVeshanGolden], // FS-R1SG7 §A R1, §G R25
     ["the Wayfarers' Road", "wayfarers_road", wayfarersRoadGolden], // FS-W7RM2 §C R14, §F R23
     ["the Greywold Barrens", "greywold_barrens", barrensGolden], // FS-94CK3 §C R15, §K R60
     // FS-94CK3 §F R27, §K R60: each castle floor 2 400 x 1 800
