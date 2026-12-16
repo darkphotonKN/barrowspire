@@ -92,8 +92,8 @@ describe("the scene art table (FS-C4JWH §A)", () => {
     expect(fieldArt("gentle_meadows")).toEqual(["wildlife", "folk"]);
     expect(fieldArt("forlorn_fen")).toEqual(["fodder", "fen", "fen_dead", "folk"]);
     expect(fieldArt("ashmar_sands")).toEqual(["folk", "desert", "sands", "wilds_sandstone"]);
-    expect(fieldArt("wayfarers_road")).toEqual(["wildlife", "folk", "road", "bandits"]);
-    expect(fieldArt("greywold_barrens")).toEqual(["fodder", "creatures", "barrens_kit", "castle_exterior", "folk", "road", "undead_knight"]);
+    expect(fieldArt("wayfarers_road")).toEqual(["wildlife", "folk", "road", "bandits", "wilds_hills"]);
+    expect(fieldArt("greywold_barrens")).toEqual(["fodder", "creatures", "barrens_kit", "castle_exterior", "folk", "road", "undead_knight", "wilds_north"]);
     expect(fieldArt("varnhold_hall")).toEqual(["castle", "undead_knight"]);
     expect(fieldArt("varnhold_keep")).toEqual(["castle", "undead_knight", "knight_lord"]);
     expect(fieldArt("tomb_scribe_priest_1")).toEqual(["tomb_kit", "tomb"]);
@@ -134,7 +134,7 @@ describe("a scene's atlas pages (FS-C4JWH §A R3, §B R6–R7)", () => {
 
   it.each([
     ["the hub", SCENE_ART.HubScene, ["folk-0", "folk-1"]],
-    ["greywold_barrens", fieldArt("greywold_barrens"), ["fodder-0", "fodder-1", "creatures-0", "creatures-1", "creatures-2", "creatures-3", "creatures-4", "barrens_kit-0", "castle_exterior-0", "folk-0", "folk-1", "road-0", "undead_knight-0", "undead_knight-1"]],
+    ["greywold_barrens", fieldArt("greywold_barrens"), ["fodder-0", "fodder-1", "creatures-0", "creatures-1", "creatures-2", "creatures-3", "creatures-4", "barrens_kit-0", "castle_exterior-0", "folk-0", "folk-1", "road-0", "undead_knight-0", "undead_knight-1", "wilds_north-0"]],
   ])("should hold the resident pages plus %s's own", (_scene, groups, own) => {
     expect(sorted(sceneAtlases(manifest, groups))).toEqual(sorted([...RESIDENT_ART_PAGES, ...own]));
   });

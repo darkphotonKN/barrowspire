@@ -55,8 +55,8 @@ export const SCENE_ART = {
     forlorn_fen: ["fodder", "fen", "fen_dead", "folk"],
     // its boars and wolves; Brother Wend drawn as the town's folk, his own pilgrim's sheet on it (§F R32);
     // its props, its lore objects among them (§E R21, I-W7RM2-7's bake); and its bandits on a group of
-    // their own (FS-W7RM2 §F R32, {@link BANDIT_ART})
-    wayfarers_road: ["wildlife", "folk", "road", "bandits"],
+    // their own (FS-W7RM2 §F R32, {@link BANDIT_ART}); and the wild edge's low hills (FS-J08ZC §E R28)
+    wayfarers_road: ["wildlife", "folk", "road", "bandits", "wilds_hills"],
     // Ishra drawn as the town's folk (FS-RSRDG §G R45), its desert kit (§F R39), taken over from the
     // zone art baked ahead of it ({@link AWAITING_WORLD_ART}), and its own creatures, the husk, the
     // jackal and the dust ghost (§F R41, R44), met wherever the Sands is walked, so loaded with it as
@@ -68,8 +68,9 @@ export const SCENE_ART = {
     // ({@link AWAITING_WORLD_ART}), the Gatewarden's shade's sheet among them; the town's folk for his
     // fallback (§I R47, R48); the Road's milestone, reused as one of its lore objects (§I R46, §J R52);
     // and the undead knight on its road patrols, the castle's own creature, loaded with every place
-    // that meets it rather than fetched on demand (FS-94CK3 §G R37)
-    greywold_barrens: ["fodder", "creatures", "barrens_kit", "castle_exterior", "folk", "road", "undead_knight"],
+    // that meets it rather than fetched on demand (FS-94CK3 §G R37); and the wild edge's crags and its
+    // mountain wall on the north edge (FS-J08ZC §E R28)
+    greywold_barrens: ["fodder", "creatures", "barrens_kit", "castle_exterior", "folk", "road", "undead_knight", "wilds_north"],
     // Castle Varnhold's floors (FS-94CK3 §J R54–R56): the castle's dressing and grand stairs, and the
     // undead knight, the one creature of every floor (§F R32), taken over from the zone art baked ahead
     // of them ({@link AWAITING_WORLD_ART}); the keep holds Sir Corvane's sheet too, the boss it always

@@ -160,6 +160,8 @@ import { WISP, WISP_LIGHT_OFFSET, drownedSaint, drownedTree, fallenBell, reeds, 
 // FS-RSRDG §F R39, R40 (I-RSRDG-12, I-RSRDG-13): the Ashmar Sands' desert kit and the tombs' kit
 // and FS-J08ZC §E R27 (I-J08ZC-1): the wild edge's sandstone, the mesa and the cliff
 import { bleachedBones, dune, duneRipple, halfBuriedStatue, mastaba, obelisk, outcrop, palm, reeds as desertReeds, scrub, stele, wildCliff, wildMesa } from "./models/desert.js";
+// FS-J08ZC §E R27 (I-J08ZC-2): the wild edge's crag, mountain and hill
+import { wildCrag, wildHill, wildMountain } from "./models/wilds.js";
 import { SARCOPHAGUS_OPENING, burialUrn, canopicJars, glyphSlab, goldHeap, sarcophagus, tombPost, tombRubble, tombWall } from "./models/tomb.js";
 import { CAST } from "./characters/cast.js";
 import { FOLK, MERCHANT } from "./characters/folk.js";
@@ -1531,6 +1533,34 @@ function wildSandstoneSheets() {
 }
 // ── end FS-J08ZC sandstone ──
 
+// ── FS-J08ZC §E R27–R29 (I-J08ZC-2): the wild edge's north and hills ─────────────
+
+/**
+ * The wild edge's cold pieces and its hill (FS-J08ZC §E R27, R28; models/wilds.js), each group
+ * scene-scoped so every existing atlas keeps its bytes: `wilds_north` for the Greywold Barrens, the
+ * grey crag and the mountain mass, and `wilds_hills` for the Wayfarers' Road, the low hill. Each in
+ * three variants, picked by the client's hash. `wild_mountain`'s `x` is a seven-tile length
+ * (`WILD_MOUNTAIN.span`) along world x, its face to +y, any variant joining any other into the
+ * north wall; it and the hill cast no ground shadow. Nothing here is lit.
+ */
+function wildNorthAndHillSheets() {
+  const prop = (name, group, fn, animations, opts = {}) => ({
+    name,
+    group,
+    kind: "prop",
+    animations,
+    source: `authored: tools/bake/page/models/wilds.js#${fn}`,
+    ...opts,
+  });
+  const three = (build) => still(...[1, 2, 3].map((s) => () => build(s)));
+  return [
+    prop("wild_crag", "wilds_north", "wildCrag", { variants: three(wildCrag) }),
+    prop("wild_mountain", "wilds_north", "wildMountain", { x: three(wildMountain) }, { shadow: false, pad: 0.04 }),
+    prop("wild_hill", "wilds_hills", "wildHill", { variants: three(wildHill) }, { shadow: false, pad: 0.04 }),
+  ];
+}
+// ── end FS-J08ZC north and hills ──
+
 export const CATALOGUE = [
   ...groundSheets(),
   ...natureSheets(),
@@ -1574,4 +1604,5 @@ export const CATALOGUE = [
   ...castleSheets(),
   // FS-J08ZC §E R27–R29: the wild edge's new pieces, each on its own group
   ...wildSandstoneSheets(),
+  ...wildNorthAndHillSheets(),
 ].map((s) => ({ licence: LICENCE, ...s }));

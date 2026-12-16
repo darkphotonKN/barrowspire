@@ -1595,6 +1595,18 @@
       "height": 3824,
       "sha256": "b126b5db4cb74764f611dd733841b84649a65cf0e360560e5ba3ec019d65ae64"
     },
+    "wilds_hills-0": {
+      "image": "wilds_hills-0.png",
+      "width": 668,
+      "height": 124,
+      "sha256": "ea25c226104ec7f6e464ec8f326e93f9b4f47008c1968418e399f99fa06f0cfd"
+    },
+    "wilds_north-0": {
+      "image": "wilds_north-0.png",
+      "width": 1624,
+      "height": 376,
+      "sha256": "424e8ffb7ad2ad7ea224c7256de4069cafd39bfe669e1b48e6479833f0128653"
+    },
     "wilds_sandstone-0": {
       "image": "wilds_sandstone-0.png",
       "width": 1264,
@@ -1238022,6 +1238034,74 @@
       "source": "authored: tools/bake/page/models/desert.js#wildCliff",
       "licence": "Barrowspire original work (procedural, no third-party assets)"
     },
+    "wild_crag": {
+      "atlas": "wilds_north-0",
+      "frameWidth": 131,
+      "frameHeight": 128,
+      "anchor": {
+        "x": 0.44274809160305345,
+        "y": 0.7578125
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 1220,
+                "y": 2
+              },
+              {
+                "x": 1353,
+                "y": 2
+              },
+              {
+                "x": 1486,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/wilds.js#wildCrag",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "wild_hill": {
+      "atlas": "wilds_hills-0",
+      "frameWidth": 219,
+      "frameHeight": 116,
+      "anchor": {
+        "x": 0.5114155251141552,
+        "y": 0.5517241379310345
+      },
+      "directions": 1,
+      "animations": {
+        "variants": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 2,
+                "y": 2
+              },
+              {
+                "x": 223,
+                "y": 2
+              },
+              {
+                "x": 444,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/wilds.js#wildHill",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
     "wild_mesa": {
       "atlas": "wilds_sandstone-0",
       "frameWidth": 263,
@@ -1238054,6 +1238134,40 @@
         }
       },
       "source": "authored: tools/bake/page/models/desert.js#wildMesa",
+      "licence": "Barrowspire original work (procedural, no third-party assets)"
+    },
+    "wild_mountain": {
+      "atlas": "wilds_north-0",
+      "frameWidth": 404,
+      "frameHeight": 369,
+      "anchor": {
+        "x": 0.5,
+        "y": 0.7235772357723578
+      },
+      "directions": 1,
+      "animations": {
+        "x": {
+          "fps": 0,
+          "loop": false,
+          "frames": [
+            [
+              {
+                "x": 2,
+                "y": 2
+              },
+              {
+                "x": 408,
+                "y": 2
+              },
+              {
+                "x": 814,
+                "y": 2
+              }
+            ]
+          ]
+        }
+      },
+      "source": "authored: tools/bake/page/models/wilds.js#wildMountain",
       "licence": "Barrowspire original work (procedural, no third-party assets)"
     },
     "wildflowers": {
