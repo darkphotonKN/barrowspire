@@ -6,6 +6,7 @@ import { pastEdge, worldSeed } from "../ground";
 import { HUB_CAMERA_MARGIN, HUB_KEEP_OUT, HUB_SIZE, HUB_WILD_KEEP_CLEAR } from "../hubKeepOut";
 import {
   GATE_EDGE,
+  RUN_AXIS,
   THICKET_DEPTH,
   WILD_FLOOR,
   planWildEdge,
@@ -56,6 +57,19 @@ const baked = (name: string): FrameSize | undefined => {
   const k = sheetScale(sheet);
   return { width: sheet.frameWidth / k, height: sheet.frameHeight / k, anchor: sheet.anchor };
 };
+
+describe("every edge kit's runs (FS-J08ZC §D R22)", () => {
+  it.each(Object.keys(EDGE_KITS))("should draw %s's runs on a sheet baked along both axes as the axis each side runs", (world) => {
+    for (const run of edgeKitOf(world)!.runs ?? []) {
+      const animations = Object.keys(manifest.sheets[run.sheet]?.animations ?? {});
+      const label = `${world} ${run.sheet} ${run.side}`;
+      // a named animation is one the sheet has, else its own sheet draws the placeholder
+      if (run.animation !== undefined && animations.length > 0) expect(animations, label).toContain(run.animation);
+      // absent, the sheet's first: on a two-axis sheet that lies across the run on one pair of sides
+      if (animations.includes("x") && animations.includes("y")) expect(run.animation, label).toBe(RUN_AXIS[run.side]);
+    }
+  });
+});
 
 const gate = (x: number, y: number): WildGate => ({ at: { x, y }, range: 80 });
 /**

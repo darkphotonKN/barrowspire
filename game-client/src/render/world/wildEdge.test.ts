@@ -267,6 +267,45 @@ describe("planWildEdge's runs (FS-J08ZC §D R22)", () => {
     expect(open).toBeGreaterThan(10);
     for (const p of run) expect(p.at.y).toBe(-240);
   });
+
+  it("should carry a run with corners on past each end of its side by its depth, at the same pitch, still broken by a corridor", () => {
+    const corners: EdgeKit = { ...KIT, runs: [{ ...kit.runs![0], corners: true }] };
+    const reach = projectedBounds(4000, 2600, 120);
+    const laidOf = (k: EdgeKit, gates: WildGate[]) =>
+      new Set(planWildEdge(input({ width: 4000, height: 2600, kit: k, gates })).standing.filter((p) => p.band === "run").map((p) => p.at.x));
+    const gates = [{ at: { x: 2000, y: 40 }, range: 80 }];
+    const plain = laidOf(kit, gates);
+    const laid = laidOf(corners, gates);
+    // the same places along the side, and the camera's share of [-depth, 0) and (long, long + depth]
+    for (const x of plain) expect(laid.has(x), `x ${x}`).toBe(true);
+    for (let x = -200; x < 4240; x += 80) {
+      const shown = inRect(worldToScreen(x, -240), reach);
+      expect(laid.has(x), `x ${x}`).toBe(shown && Math.abs(x - 2000) > HALF);
+    }
+    expect([...laid].some((x) => x < 0)).toBe(true);
+    expect([...plain].some((x) => x < 0 || x > 4000)).toBe(false);
+    // a gate by the corner opens its corridor through the corner's run too
+    expect(laidOf(corners, [{ at: { x: 60, y: 40 }, range: 80 }]).has(-40)).toBe(false);
+  });
+
+  it("should draw each run as the animation it names, its sheet's own, and name none for a piece that names none", () => {
+    // a two-axis run sheet: `x` runs along world x, `y` along world y; the west and east walls are `y`
+    const walls: EdgeKit = {
+      ...KIT,
+      runs: [
+        { side: "n", sheet: "cliff", standIn: "tree_old", animation: "x", pitch: 80, depth: 240 },
+        { side: "w", sheet: "cliff", standIn: "tree_old", animation: "y", pitch: 80, depth: 240 },
+        { side: "n", sheet: "palm", pitch: 170, depth: 200 },
+      ],
+    };
+    const { standing } = planWildEdge(input({ ...HUB, kit: walls }));
+    const animations = (side: string, sheet: string) =>
+      new Set(standing.filter((p) => p.band === "run" && p.side === side && p.sheet === sheet).map((p) => p.animation));
+    expect(animations("n", "cliff")).toEqual(new Set(["x"]));
+    expect(animations("w", "cliff")).toEqual(new Set(["y"]));
+    expect(animations("n", "palm")).toEqual(new Set([undefined]));
+    for (const p of standing.filter((s) => s.band !== "run")) expect(p, `${p.sheet} ${p.band}`).not.toHaveProperty("animation");
+  });
 });
 
 describe("planWildEdge's front edges (FS-J08ZC §C R13)", () => {
@@ -292,7 +331,10 @@ describe("planWildEdge's front edges (FS-J08ZC §C R13)", () => {
       for (const { name, width, height, margin, gates } of WORLDS) {
         // uncapped: the property holds for every piece a cap may keep
         const caps = { standing: Infinity, flat: Infinity };
-        const { standing } = planWildEdge(input({ width, height, margin, gates, caps, frame: (sheet: string) => frames[sheet] }));
+        // tall walls on the front sides, carried round their corners: a corner piece is held to R13 too
+        const wall = (side: "s" | "e", depth: number) => ({ side, sheet: "tree", standIn: "tree_old", pitch: 80, depth, corners: true });
+        const kit: EdgeKit = { ...KIT, runs: [wall("s", 200), wall("e", 200), wall("s", 320), wall("e", 320)] };
+        const { standing } = planWildEdge(input({ width, height, margin, gates, caps, kit, frame: (sheet: string) => frames[sheet] }));
         const front = standing.filter((p) => p.at.x > width || p.at.y > height);
         expect(front.length, name).toBeGreaterThan(0);
         for (const p of front) {

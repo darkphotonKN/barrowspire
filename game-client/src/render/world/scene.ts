@@ -545,8 +545,13 @@ export function addWildEdge(
       if (!drawn.skipped.includes(piece.sheet)) drawn.skipped.push(piece.sheet);
       continue;
     }
-    // its light, if its sheet declares one, is never lit (§A R3)
-    const { sprite } = addProp(scene, art, sheet, piece.at, { index: piece.index });
+    // its own sheet as the animation it names (a run's axis); a stand-in as its own first, never
+    // the piece's, which it lacks. Its light, if its sheet declares one, is never lit (§A R3)
+    const animation = sheet === piece.sheet ? piece.animation : undefined;
+    const { sprite } = addProp(scene, art, sheet, piece.at, {
+      index: piece.index,
+      ...(animation !== undefined ? { animation } : {}),
+    });
     sprite.setTint(piece.tint);
     const keys = bothKeys(sprite);
     chunks.add(keys.near, worldToScreen(piece.at.x, piece.at.y));

@@ -92,6 +92,13 @@ export type WildBand = "thicket" | "wild";
 /** World n = -y, e = +x: the side of the map a piece stands past. */
 export type WildSide = "n" | "e" | "s" | "w";
 
+/**
+ * The axis a run on each side runs along, as a run sheet baked along both axes names its
+ * animations (`wild_cliff`): `x` along world x on the north and south, `y` along world y on the
+ * west and east.
+ */
+export const RUN_AXIS: Readonly<Record<WildSide, "x" | "y">> = { n: "x", s: "x", w: "y", e: "y" };
+
 /** A standing piece of an edge kit (R22). */
 export interface EdgePiece {
   sheet: string;
@@ -133,8 +140,20 @@ export interface EdgeRun {
   side: WildSide;
   sheet: string;
   standIn?: string;
+  /**
+   * The animation of `sheet` the run is drawn as; absent, the sheet's first. A run on a sheet baked
+   * along both axes (`wild_cliff`) names its side's, {@link RUN_AXIS}, or it lies across its run on
+   * one pair of sides. Never applied to the stand-in.
+   */
+  animation?: string;
   pitch: number;
   depth: number;
+  /**
+   * Carries on past both ends of its side by its `depth`, at the same pitch, so a ring of runs
+   * meets at its corners rather than leaving each corner a depth square open. Its corner pieces
+   * keep every rule a run's others do: the reach, a corridor, the front edges' players (R13, R14).
+   */
+  corners?: boolean;
   low?: boolean;
   tint?: number;
 }
@@ -185,6 +204,11 @@ export interface WildEdgeInput {
 export interface WildStanding {
   sheet: string;
   standIn?: string;
+  /**
+   * The animation of `sheet` it is drawn as (a run's, {@link EdgeRun.animation}); absent, the
+   * sheet's first. The stand-in is always drawn as its own first.
+   */
+  animation?: string;
   /** The sheet's variant; the art library wraps it. */
   index: number;
   /** The foot, world px, outside the map. */
@@ -412,12 +436,13 @@ export function planWildEdge(input: WildEdgeInput): WildEdgePlan {
   };
 
   const standing: WildStanding[] = [];
-  type Stood = Pick<EdgePiece, "sheet" | "standIn" | "low" | "tint">;
+  type Stood = Pick<EdgePiece, "sheet" | "standIn" | "low" | "tint"> & { animation?: string };
   const stand = (piece: Stood, at: Point, band: WildStanding["band"], h: number) => {
     const past = pastEdge(at, width, height);
     standing.push({
       sheet: piece.sheet,
       ...(piece.standIn !== undefined ? { standIn: piece.standIn } : {}),
+      ...(piece.animation !== undefined ? { animation: piece.animation } : {}),
       index: h >>> 8,
       at,
       side: sideOf(at, width, height),
@@ -470,10 +495,12 @@ export function planWildEdge(input: WildEdgeInput): WildEdgePlan {
       }
   }
 
-  // the runs (R22): along one whole side at a fixed pitch beyond the thicket, broken by corridors
+  // the runs (R22): along one whole side at a fixed pitch beyond the thicket, broken by corridors;
+  // one with corners on past both ends by its depth, the same lattice run on either way
   for (const [k, run] of (kit.runs ?? []).entries()) {
     const long = run.side === "n" || run.side === "s" ? width : height;
-    for (let i = 0; (i + 0.5) * run.pitch < long; i++) {
+    const past = run.corners ? run.depth : 0;
+    for (let i = -Math.ceil(past / run.pitch); (i + 0.5) * run.pitch < long + past; i++) {
       const along = (i + 0.5) * run.pitch;
       const p =
         run.side === "n"

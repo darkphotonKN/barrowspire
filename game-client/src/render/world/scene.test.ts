@@ -160,7 +160,7 @@ function library(names: readonly string[], { logger = { warn: vi.fn() }, gableFr
         ? { s: gable, n: gable, e: gable, w: gable }
         : name.endsWith("roof_slope")
           ? { s: frames(1), n: frames(1), e: frames(1), w: frames(1) }
-          : name.endsWith("roof_ridge")
+          : name.endsWith("roof_ridge") || name === "wild_cliff"
             ? { x: frames(1), y: frames(1) }
             : name.includes("post") || name.includes("head")
           ? { default: frames(1) }
@@ -1132,6 +1132,21 @@ describe("addWildEdge (FS-J08ZC §C R17–R20)", () => {
     expect(made.map((m) => m.depth)).toEqual([worldDepth(-100, 300), worldDepth(-200, 500)]);
     // never a pointer target: nothing made interactive
     for (const p of made) expect(p.calls.setInteractive).toBeUndefined();
+  });
+
+  it("should draw a piece as the animation it names on its own sheet, and its stand-in as the stand-in's own", () => {
+    // wild_cliff: `x` first, `y` along world y; the west and east walls are planned as `y`
+    const wall = { ...piece("wild_cliff", { x: -220, y: 300 }, "desert_outcrop"), animation: "y" };
+    const { art, logger } = library(["wild_cliff", "desert_outcrop"]);
+    const baked = addWildEdge(stubScene().scene, art, [wall], reach).sprites;
+    expect(baked.map(sheetOf)).toEqual(["wild_cliff"]);
+    expect(baked.map(frameOf)).toEqual(["y"]);
+    // unbaked: the stand-in has no `y`, so it is drawn as its own variants, never the placeholder
+    const standIn = library(["desert_outcrop"], { logger });
+    const unbaked = addWildEdge(stubScene().scene, standIn.art, [wall], reach).sprites;
+    expect(unbaked.map(sheetOf)).toEqual(["desert_outcrop"]);
+    expect(unbaked.map(frameOf)).toEqual(["variants"]);
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 
   it("should skip a piece with neither its sheet nor its stand-in, naming it once, and throw nothing", () => {

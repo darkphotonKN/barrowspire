@@ -160,7 +160,10 @@ describe("Ain Veshan's wild edge, planned from its kit (FS-R1SG7 §I R39; FS-J08
           standing.filter((p) => p.band === "run" && p.sheet === run.sheet && p.side === run.side).map((p) => `${p.at.x},${p.at.y}`),
         );
         let unseen = 0;
-        for (let along = run.pitch / 2; along < long; along += run.pitch) {
+        // a run with corners carries on past each end by its depth, the same lattice either way
+        const past = run.corners ? run.depth : 0;
+        const first = run.pitch / 2 - Math.ceil(past / run.pitch) * run.pitch;
+        for (let along = first; along < long + past; along += run.pitch) {
           const at = { n: { x: along, y: -run.depth }, s: { x: along, y: height + run.depth }, w: { x: -run.depth, y: along }, e: { x: width + run.depth, y: along } }[run.side];
           if (!shown(at)) {
             unseen++;
@@ -168,8 +171,8 @@ describe("Ain Veshan's wild edge, planned from its kit (FS-R1SG7 §I R39; FS-J08
           }
           expect(stood.has(`${at.x},${at.y}`), `${run.sheet} ${run.side} ${at.x},${at.y}`).toBe(!inCorridor(at));
         }
-        // the reach shows the whole side but a place or two at each corner
-        expect(unseen, `${run.sheet} ${run.side}`).toBeLessThanOrEqual(4);
+        // the reach shows the whole side but a place or two at each corner, and little past them
+        expect(unseen - 2 * Math.ceil(past / run.pitch), `${run.sheet} ${run.side}`).toBeLessThanOrEqual(4);
       }
       // the opening is the corridor's alone: cliffs stand either side of it
       const northCliffs = standing.filter((p) => p.sheet === "wild_cliff" && p.side === "n" && p.band === "run").map((p) => p.at.x);
@@ -202,6 +205,29 @@ describe("Ain Veshan's wild edge, planned from its kit (FS-R1SG7 §I R39; FS-J08
         for (const f of frames) expect(coversAPlayer(f, p.at), `${p.sheet} ${p.at.x},${p.at.y}`).toBe(false);
       }
     });
+  });
+
+  it("should close the cliff ring at the corner the camera shows, the north-west, and carry it round every corner", () => {
+    for (const cliff of runs.filter((r) => r.sheet === "wild_cliff")) expect(cliff.corners, cliff.side).toBe(true);
+    // the reach's top vertex is the map's north-west corner: the only corner it shows past the
+    // ring's depth. Both walls stand into it, so no corner square lies open behind the thicket
+    const cliffs = plan(baked).standing.filter((p) => p.band === "run" && p.sheet === "wild_cliff");
+    expect(cliffs.some((p) => p.side === "n" && p.at.x < 0), "north wall past the corner").toBe(true);
+    expect(cliffs.some((p) => p.side === "w" && p.at.y < 0), "west wall past the corner").toBe(true);
+    // the palms stay on their own side of the ring: carried round, they would cross the next wall
+    for (const palm of runs.filter((r) => r.sheet === "desert_palm")) expect(palm.corners, palm.side).toBeFalsy();
+  });
+
+  it("should plan each cliff as the axis its side runs, x north and south, y west and east, and the palms as their sheet's own", () => {
+    const { standing } = plan(baked);
+    // the bake's axes: `x` runs along world x, `y` along world y (models/desert.js wildCliff)
+    expect(Object.keys(manifest.sheets.wild_cliff?.animations ?? {}).sort()).toEqual(["x", "y"]);
+    for (const side of ["n", "e", "s", "w"] as const) {
+      const cliffs = standing.filter((p) => p.band === "run" && p.sheet === "wild_cliff" && p.side === side);
+      expect(cliffs.length, side).toBeGreaterThan(0);
+      expect(new Set(cliffs.map((p) => p.animation)), side).toEqual(new Set([side === "n" || side === "s" ? "x" : "y"]));
+    }
+    for (const p of standing.filter((s) => s.sheet !== "wild_cliff")) expect(p.animation, p.sheet).toBeUndefined();
   });
 
   it("should draw each cliff as a desert outcrop while wild_cliff is unbaked, and as itself once loaded", () => {
