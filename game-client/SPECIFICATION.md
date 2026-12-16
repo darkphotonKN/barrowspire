@@ -153,7 +153,7 @@ server state and sends intents. ✅
 - [x] Custom cursors and entrance markers → FS-none
 - [x] Cursors and world indicators in the world's art direction → FS-KYPQ9
 - [x] Exterior run look → FS-2325V
-- [ ] Wilderness past every outdoor world's edge → FS-J08ZC
+- [x] Wilderness past every outdoor world's edge → FS-J08ZC
 - [x] Tower interior run look → FS-8RBQY
 - [x] Closed building exteriors → FS-9PN7X
 - [x] Indoor blackout → FS-9PN7X
@@ -223,7 +223,7 @@ server state and sends intents. ✅
 - [x] The Greywold Barrens and Castle Varnhold look and creatures → FS-94CK3
 - [x] The Ashmar Sands and tomb look and creatures → FS-RSRDG
 - [x] The Forlorn Fen look and creatures → FS-T1V3G
-- [ ] Ain Veshan look and residents → FS-R1SG7
+- [x] Ain Veshan look and residents → FS-R1SG7
 
 ### Party
 
