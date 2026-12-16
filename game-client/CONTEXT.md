@@ -42,7 +42,8 @@ translation belongs to the surface that renders words.
   its own layer. The Spire's own word: a visit to a field world is not a delve.
 - **Field world** — a shared, always-open place outside the Spire where players farm XP and
   plunder with nothing at risk: no queue, and death costs nothing (FS-X2F2H). Two are scoped:
-  - **Gentle Meadows** — east of the hub: cozy greens, sparse trees, a horizon; low-level animals.
+  - **Gentle Meadows** — east of the hub: cozy greens, sparse trees, copses and hedgerows past its
+    edge (its **wild edge**, FS-J08ZC; once a horizon, then a flat tint); low-level animals.
   - **Forlorn Fen** (FS-T1V3G) — west of the hub (field id `forlorn_fen`, gate destination
     `fen`): a drowned village of boardwalks, mud banks and black water under a low green-grey
     mist; ghosts and drowned zombies, the mire lurker as its elite, Mother Silt in her stilt hut.
@@ -479,7 +480,7 @@ layer they **stop at the pixel**: none of them appears on the wire or in game ru
   `docs/design-guideline.md`), which every world theme draws its colours from.
 - **Field look**: how the client draws a field world, keyed by field id (`FieldLook`,
   `FIELD_LOOKS` in `src/render/world/fieldLook.ts`; FS-X2F2H, FS-3QHQZ). The field counterpart of
-  a world theme: it picks the ground, the fixed daylight, the horizon, and what stands on the
+  a world theme: it picks the ground, the fixed daylight, and what stands on the
   server's walls, either **dressing** (the Meadows' groves and rocks) or **tree stands** (the
   Forlorn Forest), plus optional verges and mist. A client constant, never on the wire. A field
   with no entry is drawn as the Meadows. Not a world theme: a field never has a world theme.
@@ -581,6 +582,26 @@ layer they **stop at the pixel**: none of them appears on the wire or in game ru
 - **Perimeter wall**: the tower's outer wall, drawn by the client alone around the outside of the
   play area. Not a server wall: no entity, no collision, not in `walls[]`. Its south and east runs
   are always low so it never covers anything in play.
+- **Outdoor world** (FS-J08ZC, ADR-0131): the town (hub) and every field world that is not an
+  **interior world**: today Gentle Meadows, the Forlorn Fen, the Wayfarers' Road, the Ashmar Sands,
+  the Greywold Barrens, and Ain Veshan once it exists. `isInteriorField(place)` is false for exactly
+  these. An outdoor world has a **wild edge**; an interior world's past-the-edge is dark, and that
+  dark is its look. Not the **exterior theme** (a run look), and not "outside" under the **indoor
+  blackout** (what lies outside a building the player is in).
+- **Wild edge** (FS-J08ZC, ADR-0131): what an outdoor world draws past its map's edge, out to the
+  camera's limit. Its own ground runs on, darkened with distance, under scenery from its own kit: a
+  dense first band that reads as impassable, then wilderness thinning out. Drawn by the client
+  alone and planned once per world by hash, like the **perimeter wall**: no entity, no collision,
+  not in `walls[]`, and nobody can reach it, because the server's bounds stop them. Near the south
+  and east edges it stays low, so it never covers a player. A gate on the edge keeps an opening,
+  with its road running on into it. Replaces the **edge tint** (FS-KSD6K's `beyond`, retired) and
+  the horizon before it. Say *wild edge*, never "background" or "beyond": the camera's background
+  is pitch, and it shows only where a piece failed to draw.
+- **Edge kit**: one outdoor world's entry in the wild-edge table (FS-J08ZC). It lists the pieces
+  its wild edge is planted from (each sheet with its stand-in), which band each may stand in, and
+  any edge-specific run, such as the Barrens' mountain wall on its north edge. Pieces come from the
+  world's own baked kit first. Not a **field look**: the look draws the map, the edge kit draws
+  past it.
 - **Floor band**: `lower` / `middle` / `upper`, a run floor's place in the climb, derived from
   `floor` and `floor_count` (FS-8RBQY §C.1). FS-M8CSE (locked, not built) derives it from `floor`
   alone, because the run's height leaves the wire; the band then says how high a floor is, never

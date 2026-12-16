@@ -153,6 +153,7 @@ server state and sends intents. ✅
 - [x] Custom cursors and entrance markers → FS-none
 - [x] Cursors and world indicators in the world's art direction → FS-KYPQ9
 - [x] Exterior run look → FS-2325V
+- [ ] Wilderness past every outdoor world's edge → FS-J08ZC
 - [x] Tower interior run look → FS-8RBQY
 - [x] Closed building exteriors → FS-9PN7X
 - [x] Indoor blackout → FS-9PN7X
