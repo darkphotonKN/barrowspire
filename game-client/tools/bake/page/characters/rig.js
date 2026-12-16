@@ -220,6 +220,16 @@ export function jointAt(rig, name) {
   return [b.x / rig.H, b.y / rig.H, b.z / rig.H];
 }
 
+/** The meshes `build` adds to the rig, for a builder that does not return them. */
+export function added(rig, build) {
+  const before = new Set();
+  rig.root.traverse((o) => o.isMesh && before.add(o));
+  build();
+  const out = [];
+  rig.root.traverse((o) => o.isMesh && !before.has(o) && out.push(o));
+  return out;
+}
+
 /** Where a hand's grip sits in model space (bind pose), in H units: gear hangs from it (gear.js). */
 export function gripAt(rig, side) {
   const [x, wy] = jointAt(rig, `hand${side}`);

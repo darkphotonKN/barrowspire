@@ -17,7 +17,7 @@
 
 import * as THREE from "three";
 import { materials } from "../materials.js";
-import { attach, createRig, jointAt as J, mount, rigidTube, skinTube } from "./rig.js";
+import { added, attach, createRig, jointAt as J, mount, rigidTube, skinTube } from "./rig.js";
 import { fabrics, folkFabrics, linen, mat, plate, wool } from "./fabrics.js";
 import { pilgrim } from "./encounter.js";
 import { color, mix } from "../palette.js";
@@ -996,16 +996,6 @@ function robeFigure(dress, cover, use = (_slot, meshes) => meshes) {
   cover(rig);
   use("cloth", skirt(rig, dress.robe, robe));
   return rig;
-}
-
-/** The meshes `build` adds to the rig, for a builder that does not return them. */
-function added(rig, build) {
-  const before = new Set();
-  rig.root.traverse((o) => before.add(o));
-  build();
-  const out = [];
-  rig.root.traverse((o) => o.isMesh && !before.has(o) && out.push(o));
-  return out;
 }
 
 /** An easy, sandalled gait, a little shorter in the stride than the trousered folk's. */
