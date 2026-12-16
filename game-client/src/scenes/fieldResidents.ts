@@ -4,8 +4,8 @@
  * folk's are (`townLines.ts`): an optional role under the name, one to six passages told the Elder's
  * way (`telling.ts`), the way they stand facing while nobody talks to them, for a shade how opaque
  * they are drawn (FS-94CK3 §I R48), and for a child how small (FS-R1SG7 §G R31; both unset, as
- * baked). This is the one place
- * their words live; each zone FS adds its resident's entry here (`Content: FS-6J5F3`).
+ * baked). This is the one place their words live; each zone FS adds its resident's entry here
+ * (`Content: FS-6J5F3`).
  *
  * Pure: no Phaser, no state.
  */

@@ -225,8 +225,9 @@ const NAME_GAP = 4;
  * villager), playing its idle clip, or the town's placeholder villager with no sheet, a shade's body at
  * its alpha (FS-94CK3 §I R48), a child's at its scale, its name plate standing over the smaller head
  * (FS-R1SG7 §G R31; the dialogue bust is cut from the body as any resident's); under the ambient name
- * plate, never faded (`palette.markerHub`, no sigil, FS-B0H2D R21), outlined as every field marker is so it reads on daylit ground. Over the plate, this
- * player's quest mark for a resident with an NPC id (FS-VHYYH R54), its outline the field's too.
+ * plate, never faded (`palette.markerHub`, no sigil, FS-B0H2D R21), outlined as every field marker is
+ * so it reads on daylit ground. Over the plate, this player's quest mark for a resident with an NPC id
+ * (FS-VHYYH R54), its outline the field's too.
  */
 export function fieldResidentsOnScene(
   scene: Phaser.Scene,
