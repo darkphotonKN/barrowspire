@@ -26,7 +26,8 @@ import {
 import { atValue, mix } from "@/utils/canvasPalette";
 import { BARROW_HEX } from "@/utils/theme";
 import { BARRENS_FURNISHINGS, BARRENS_GRASS, BARRENS_ROADS, type BarrensLook } from "./barrensRoads";
-import { AIN_VESHAN_DRESSING, AIN_VESHAN_PATCHES, type GroundPatch, type GroundPatchLooks } from "./ainVeshan";
+import { AIN_VESHAN_DRESSING, AIN_VESHAN_PATCHES } from "./ainVeshan";
+import type { GroundPatch, GroundPatchLooks } from "./groundPatch";
 import { CASTLE_FLOORS, CASTLE_HALLS, CASTLE_INTERIOR, type CastleFloor, type CastleInteriorLook } from "./castleDressing";
 import type { CastleLook } from "./castleExterior";
 import { FEN_DRESSING, type FenLook } from "./fenDressing";

@@ -56,6 +56,29 @@ export function tileHash(tx: number, ty: number, seed: number): number {
 }
 
 /**
+ * Tile centres covering `r` exactly: as many as it takes along each side at most a tile apart.
+ * `rim` marks the outermost ring, where an overlay laid over the ground goes soft (a fen's banks,
+ * a town's paving).
+ */
+export function tilesOver(r: Rect): { at: Point; rim: boolean }[] {
+  const cols = Math.max(1, Math.ceil(r.width / T));
+  const rows = Math.max(1, Math.ceil(r.height / T));
+  const out: { at: Point; rim: boolean }[] = [];
+  for (let i = 0; i < cols; i++)
+    for (let j = 0; j < rows; j++)
+      out.push({
+        at: { x: r.x + ((i + 0.5) * r.width) / cols, y: r.y + ((j + 0.5) * r.height) / rows },
+        rim: i === 0 || j === 0 || i === cols - 1 || j === rows - 1,
+      });
+  return out;
+}
+
+/** A rim tile's opacity: `base`, roughened by up to `rag` either way by the tile's hash `h`. */
+export function raggedAlpha(base: number, rag: number, h: number): number {
+  return base + ((h & 0xff) / 0xff - 0.5) * 2 * rag;
+}
+
+/**
  * How dark an outdoor world's wild edge lies (FS-J08ZC §B R6): `most` of the way to black at the
  * deepest, reached `over` world px past the map's edge. The one place both are tuned.
  */

@@ -117,13 +117,8 @@ export {
   type GoldenDressingLook,
   type StrewnPiece,
 } from "./sandsDressing";
-export {
-  AIN_VESHAN_DRESSING,
-  AIN_VESHAN_PATCHES,
-  planGroundPatches,
-  type GroundPatch,
-  type GroundPatchLooks,
-} from "./ainVeshan";
+export { AIN_VESHAN_DRESSING, AIN_VESHAN_PATCHES } from "./ainVeshan";
+export { planGroundPatches, type GroundPatch, type GroundPatchLooks } from "./groundPatch";
 export {
   WAYFARERS_ROADS,
   planBareSignposts,

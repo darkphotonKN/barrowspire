@@ -541,9 +541,6 @@ function propPiece(prop: PropLook, at: Point, art: PropArt): FieldPiece {
   return art.still ? { ...piece, animation: prop.loop } : { ...piece, animation: prop.loop, loop: true };
 }
 
-/** Everything baked, and moving: how a plan reads a prop when its caller does not say. */
-const ALL_BAKED: PropArt = { baked: () => true, still: false };
-
 /**
  * The dressing on each keep-out, by its kind first (R74): still water, a hedgerow, a wolf den, a
  * crumbled wall, a camp's fire or tent (FS-W7RM2 §F R28), or the one prop the look stands on its kind
@@ -557,7 +554,7 @@ export function planKeepOutDressing(
   keepOuts: readonly KeepOut[],
   look: FieldDressingLook,
   seed: number,
-  art: PropArt = ALL_BAKED,
+  art: PropArt,
 ): FieldPiece[] {
   const pieces: FieldPiece[] = [];
   const joins = waterJoins(keepOuts);
