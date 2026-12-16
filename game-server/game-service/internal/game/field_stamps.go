@@ -680,6 +680,33 @@ func StampOasis(id, name, appearance string) FieldStamp {
 }
 
 /**
+* StampCleft is the way into Ain Veshan, laid on its gate point, the stamp's
+* origin (FS-R1SG7 §B R7): two tall `cliff` flanks either side of a 200 px gap
+* running north to south, and a `cliff` back closing the gap's south end, so
+* the cleft is a dead-end pocket open to the north with the gate at its inner
+* end, 100 px clear of each cliff. Eight dunes heap against the flanks' outer
+* sides, so the dunes stand tallest here. No lore object, no stele, nothing
+* that reads as a sign: it is stumbled upon.
+**/
+var StampCleft = FieldStamp{Name: "cleft", Piece: FieldLayout{
+	Obstacles: []FieldObstacle{
+		{X: -300, Y: -200, W: 200, H: 360, Dressing: components.WallDressingCliff},
+		{X: 100, Y: -200, W: 200, H: 360, Dressing: components.WallDressingCliff},
+		{X: -100, Y: 100, W: 200, H: 60, Dressing: components.WallDressingCliff},
+	},
+	Dressing: []FieldDressing{
+		{At: FieldPoint{X: -350, Y: -160}, Look: FieldDressingDune},
+		{At: FieldPoint{X: -440, Y: -80}, Look: FieldDressingDune},
+		{At: FieldPoint{X: -360, Y: 10}, Look: FieldDressingDune},
+		{At: FieldPoint{X: -440, Y: 100}, Look: FieldDressingDune},
+		{At: FieldPoint{X: 350, Y: -160}, Look: FieldDressingDune},
+		{At: FieldPoint{X: 440, Y: -80}, Look: FieldDressingDune},
+		{At: FieldPoint{X: 360, Y: 10}, Look: FieldDressingDune},
+		{At: FieldPoint{X: 440, Y: 100}, Look: FieldDressingDune},
+	},
+}}
+
+/**
 * The tomb kit (FS-RSRDG §B R11; ADR-0117): the stamps every tomb level is
 * laid from, by hand, never generated. A room is a floor round its origin,
 * closed by TombWallThickness `wall` keep-outs but where an opening cuts a

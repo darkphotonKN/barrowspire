@@ -88,6 +88,10 @@ const (
 	WallDressingShrine   WallDressing = "shrine"
 	WallDressingShaft    WallDressing = "shaft"
 	WallDressingDovecote WallDressing = "dovecote"
+
+	// WallDressingCliff is a tall sandstone cliff: the two flanks and the
+	// back of the Sands' cleft, the way into Ain Veshan (FS-R1SG7 §B R7).
+	WallDressingCliff WallDressing = "cliff"
 )
 
 type WallComponent struct {

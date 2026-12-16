@@ -449,6 +449,10 @@ const (
 	// no spawn point stands closer than this to the oasis' centre, in px:
 	// above ResidentSpawnClearance (R5)
 	AshmarSandsOasisClearance = 500.0
+	// the cleft's gate to Ain Veshan stands at least this far from every
+	// tomb door, in px, so it is never come upon on the way to a tomb
+	// (FS-R1SG7 §B R8)
+	AshmarSandsCleftTombClearance = 1800.0
 	// the most keep-outs and dressing entries its layout lays (R8, R9)
 	AshmarSandsWallBudget     = 150
 	AshmarSandsDressingBudget = 160

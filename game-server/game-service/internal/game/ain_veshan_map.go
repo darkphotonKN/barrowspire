@@ -14,9 +14,8 @@ import (
 *
 * A town, not a hunting ground (R4): no creature table, no level band, no
 * factors, and its layout lays nothing that spawns or holds loot. It never has
-* a road home (R5); its one way in, the north gate paired with the Sands'
-* cleft, lands in one change after this one (§B R6), so until then it stands
-* gateless, its reachability origin already the north gate's arrival.
+* a road home (R5); its one way in and out is the north gate, paired with the
+* Sands' cleft (§B R6), so its reachability origin is that gate's arrival.
 **/
 func AinVeshan() FieldPlace {
 	return FieldPlace{
@@ -24,14 +23,21 @@ func AinVeshan() FieldPlace {
 		Width:  constants.AinVeshanMapWidth,
 		Height: constants.AinVeshanMapHeight,
 		Layout: ainVeshanLayout{},
+		Gates: []FieldGate{
+			// paired with the Sands' cleft gate (§B R6)
+			{At: ainVeshanNorthGate, Range: constants.FieldEntranceRange, Destination: FieldGateTo(FieldAshmarSands), Arrival: ainVeshanNorthArrival},
+		},
 		Origin: ainVeshanNorthArrival,
 	}
 }
 
-// ainVeshanNorthArrival is where a body coming in through the north gate will
-// be set down, looking straight down the open ground to the fountain (§B R6,
-// §C R9).
-var ainVeshanNorthArrival = FieldPoint{X: 1600, Y: 240}
+// The north gate, on the north edge, and where a body coming in through it is
+// set down, outside its range, looking straight down the open ground to the
+// fountain (§B R6, §C R9).
+var (
+	ainVeshanNorthGate    = FieldPoint{X: 1600, Y: 60}
+	ainVeshanNorthArrival = FieldPoint{X: 1600, Y: 240}
+)
 
 const (
 	// AinVeshanWallBudget is the most walls the built town stands, hut walls

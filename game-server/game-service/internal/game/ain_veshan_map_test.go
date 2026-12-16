@@ -13,7 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// FS-R1SG7 §A R1–R5, §C R9–R16, §D R17–R19, §E R20. I-R1SG7-4.
+// FS-R1SG7 §A R1–R5, §C R9–R16, §D R17–R19, §E R20. I-R1SG7-4. The north
+// gate and the crossing with the Sands: §B R6, I-R1SG7-5.
 
 // ainVeshanLayoutOf is the town's hand-laid layout, which never fails to build.
 func ainVeshanLayoutOf(t *testing.T) FieldLayout {
@@ -24,9 +25,8 @@ func ainVeshanLayoutOf(t *testing.T) FieldLayout {
 	return layout
 }
 
-// The place's data: `ain_veshan`, 3200 × 2400, no gates until the pair with
-// the Sands lands (I-R1SG7-5), its reachability origin the north gate's
-// arrival to be; a town, not a hunting ground: an empty creature table, no
+// The place's data: `ain_veshan`, 3200 × 2400, its one gate the north gate
+// to the Sands (§B R6), its reachability origin that gate's arrival; a town, not a hunting ground: an empty creature table, no
 // level band, no factors, and nothing in its layout that spawns or holds
 // loot. Registered with the other field places, so a pod builds it at boot.
 // R1–R5.
@@ -41,9 +41,9 @@ func TestAinVeshan_IsBuiltAtBootWithNoSpawns(t *testing.T) {
 	assert.Equal(t, 2400.0, town.Height)
 	assert.True(t, slices.ContainsFunc(FieldPlaces(), func(p FieldPlace) bool { return p.ID == FieldAinVeshan }), "built at boot with the other field places")
 
-	assert.Empty(t, town.Gates, "gateless until the pair with the Sands lands (§B R6)")
+	assert.Len(t, town.Gates, 1, "the north gate only (§B R6)")
 	assert.Empty(t, town.HubGate, "no road home (R5)")
-	assert.Equal(t, FieldPoint{X: 1600, Y: 240}, town.Origin, "reached from the north gate's arrival to be (§B R6)")
+	assert.Equal(t, FieldPoint{X: 1600, Y: 240}, town.Origin, "reached from the north gate's arrival (§B R6)")
 	assert.Equal(t, town.Origin, town.homeArrival())
 
 	assert.Empty(t, town.Creatures, "an empty creature table")
@@ -64,6 +64,62 @@ func TestAinVeshan_IsBuiltAtBootWithNoSpawns(t *testing.T) {
 	assert.Empty(t, layout.Chests, "no chest")
 	assert.Empty(t, layout.PersonalContainers, "no personal container")
 	assert.Empty(t, layout.Roads, "roadless")
+}
+
+// The town's one gate, the north gate at (1600, 60) on its north edge, to the
+// Sands: its arrival (1600, 240), the reachability origin, outside its range
+// and on open ground, the gate on open ground too; no hut within
+// buildingGateClearance of either (FS-6J5F3 R29); and the pod's gate check
+// passing with both sides of the pair. §B R6; FS-JMQ16 R4.
+func TestAinVeshan_TheNorthGateLeadsToTheSands(t *testing.T) {
+	town := AinVeshan()
+	layout := ainVeshanLayoutOf(t)
+
+	require.Len(t, town.Gates, 1)
+	assert.Equal(t, FieldGate{
+		At: FieldPoint{X: 1600, Y: 60}, Range: constants.FieldEntranceRange,
+		Destination: FieldGateTo(FieldAshmarSands), Arrival: FieldPoint{X: 1600, Y: 240},
+	}, town.Gates[0])
+	north := town.Gates[0]
+	assert.Equal(t, town.Origin, north.Arrival, "the arrival is the origin every placement floods from")
+	assert.Greater(t, math.Hypot(north.Arrival.X-north.At.X, north.Arrival.Y-north.At.Y), north.Range, "arriving is not standing at the gate")
+	assert.False(t, insideObstacle(layout, north.At.X, north.At.Y), "the gate stands on open ground")
+	assert.False(t, insideObstacle(layout, north.Arrival.X, north.Arrival.Y), "nobody arrives inside a keep-out")
+	for _, hut := range layout.Buildings {
+		for _, at := range []FieldPoint{north.At, north.Arrival} {
+			assert.GreaterOrEqual(t, footOf(hut).distanceTo(at.X, at.Y), float64(buildingGateClearance), "%s by %+v", hut.Name, at)
+		}
+	}
+
+	require.NoError(t, CheckFieldGates(FieldPlaces()), "the pair passes the boot check (FS-JMQ16 R4)")
+}
+
+// The Sands' cleft gate and the town's north gate are one pair: a body
+// crossing Sands -> town -> Sands is the very body, its bag and its XP with
+// it, its journey going on unsettled, set down at each side's arrival point.
+// §B R6; FS-JMQ16 §B R8.
+func TestAinVeshan_ACrossingFromTheSandsAndBack(t *testing.T) {
+	built := builtFields(t, []FieldPlace{AshmarSands(), AinVeshan()})
+	sands, town := built[0], built[1]
+	memberID := visitor(t, sands, fieldWren)
+	body := delverEntity(t, sands, memberID)
+	began := sands.journeys[memberID].ID
+	held := inventory(t, sands, body.ID).ItemIDs
+	xp := experienceOf(t, sands, memberID)
+
+	journey := cross(t, sands, town, memberID)
+	assert.Same(t, body, delverEntity(t, town, memberID), "the same body, not a copy")
+	assert.Equal(t, began, journey.ID, "the journey goes on: nothing settled")
+	assert.Equal(t, held, inventory(t, town, body.ID).ItemIDs, "the bag comes along")
+	assert.Equal(t, xp, experienceOf(t, town, memberID), "and the XP")
+	x, y := positionOf(t, body)
+	assert.Equal(t, FieldPoint{X: 1600, Y: 240}, FieldPoint{X: x, Y: y}, "set down at the town's north arrival")
+
+	journey = cross(t, town, sands, memberID)
+	assert.Same(t, body, delverEntity(t, sands, memberID))
+	assert.Equal(t, began, journey.ID)
+	x, y = positionOf(t, body)
+	assert.Equal(t, FieldPoint{X: 5240, Y: 3980}, FieldPoint{X: x, Y: y}, "set down in the cleft's mouth")
 }
 
 // Every entry comes from a placed stamp, the channel run and the plot each laid
@@ -207,8 +263,8 @@ func TestAinVeshan_LaysThePlazaAndFourPlotsAsGround(t *testing.T) {
 	for _, building := range layout.Buildings {
 		built += len(buildingWalls(building))
 	}
-	assert.Len(t, field.EntityManager.GetAllEntities(), len(layout.Obstacles)+built+len(layout.LoreObjects)+len(layout.Residents),
-		"a wall per keep-out and hut wall, a lore piece per lore object, a body per resident: nothing for a ground patch")
+	assert.Len(t, field.EntityManager.GetAllEntities(), len(layout.Obstacles)+built+len(layout.LoreObjects)+len(layout.Residents)+len(place.Gates),
+		"a wall per keep-out and hut wall, a lore piece per lore object, a body per resident, a gate per gate: nothing for a ground patch")
 }
 
 // Seven 240 × 240 huts at their sites, no furnishing in any, each door cut by

@@ -11,8 +11,8 @@ import (
 )
 
 // The pod builds Ain Veshan at boot beside the other fields, gate graph
-// checked: a field world 3200 x 2400 with no gate until its pair with the
-// Sands lands, standing one wall per keep-out of its fixed layout and the
+// checked: a field world 3200 x 2400 whose one gate, the north gate, leads to
+// the Sands' cleft, standing one wall per keep-out of its fixed layout and the
 // walls of its seven huts. FS-R1SG7 §A R1–R3, §B R6; FS-JMQ16 R4.
 func TestNewServer_BuildsAinVeshan(t *testing.T) {
 	town, ok := bootedServer(t).FieldSession(game.FieldAinVeshan)
@@ -23,7 +23,9 @@ func TestNewServer_BuildsAinVeshan(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, constants.AinVeshanMapWidth, place.Width)
 	assert.Equal(t, constants.AinVeshanMapHeight, place.Height)
-	assert.Empty(t, place.Gates, "gateless until the cleft's pair lands")
+	require.Len(t, place.Gates, 1, "the north gate only")
+	_, toSands := place.GateTo(game.FieldGateTo(game.FieldAshmarSands))
+	assert.True(t, toSands, "the north gate leads to the Sands")
 
 	layout, err := game.AinVeshan().Layout.Layout()
 	require.NoError(t, err)

@@ -13,9 +13,9 @@ import (
 // The pod builds the Ashmar Sands at boot beside the other fields, gate graph
 // checked: a field world 6000 x 4800 standing one wall per keep-out of its
 // fixed layout, its gates the north gate to the Road, the west door to the
-// Veiled Queen, the east door to the Scribe-Priest and the south door to the
-// Nine Kings. FS-RSRDG §A R1, R4;
-// FS-JMQ16 R4.
+// Veiled Queen, the east door to the Scribe-Priest, the south door to the
+// Nine Kings and the cleft's gate to Ain Veshan. FS-RSRDG §A R1, R4;
+// FS-R1SG7 §B R6; FS-JMQ16 R4.
 func TestNewServer_BuildsTheAshmarSands(t *testing.T) {
 	sands, ok := bootedServer(t).FieldSession(game.FieldAshmarSands)
 	require.True(t, ok, "the server builds the Sands at startup")
@@ -25,11 +25,12 @@ func TestNewServer_BuildsTheAshmarSands(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, constants.AshmarSandsMapWidth, place.Width)
 	assert.Equal(t, constants.AshmarSandsMapHeight, place.Height)
-	require.Len(t, place.Gates, 4, "the north gate, the west door, the east door and the south door")
+	require.Len(t, place.Gates, 5, "the north gate, the west door, the east door, the south door and the cleft's gate")
 	assert.Equal(t, game.FieldGateTo(game.FieldWayfarersRoad), place.Gates[0].Destination)
 	assert.Equal(t, game.FieldGateTo(game.FieldTombVeiledQueen), place.Gates[1].Destination)
 	assert.Equal(t, game.FieldGateTo(game.FieldTombScribePriest1), place.Gates[2].Destination)
 	assert.Equal(t, game.FieldGateTo(game.FieldTombNineKings1), place.Gates[3].Destination)
+	assert.Equal(t, game.FieldGateTo(game.FieldAinVeshan), place.Gates[4].Destination)
 	for _, gate := range place.Gates {
 		_, _, indexed := sands.GateArrival(gate.Destination)
 		assert.True(t, indexed, "the gate to %s is indexed", gate.Destination)

@@ -514,6 +514,39 @@ func TestStampOasis_IsAPoolPalmsAndItsKeeper(t *testing.T) {
 	}
 }
 
+// The cleft, on its gate point: two tall `cliff` flanks either side of a
+// 200 px gap running north to south and a `cliff` back closing its south end,
+// each 100 px clear of the gate, so the gate stands at a dead-end pocket's
+// inner end, open only to the north; eight dunes heaped against the flanks'
+// outer sides; no lore object, no stele, nothing that reads as a sign.
+// FS-R1SG7 §B R7.
+func TestStampCleft_IsTwoCliffsAndABackRoundItsGate(t *testing.T) {
+	piece := StampCleft.Piece
+	gate := FieldPoint{}
+
+	assert.Equal(t, []FieldObstacle{
+		{X: -300, Y: -200, W: 200, H: 360, Dressing: components.WallDressingCliff},
+		{X: 100, Y: -200, W: 200, H: 360, Dressing: components.WallDressingCliff},
+		{X: -100, Y: 100, W: 200, H: 60, Dressing: components.WallDressingCliff},
+	}, piece.Obstacles, "the west flank, the east flank and the back")
+	for _, o := range piece.Obstacles {
+		assert.Equal(t, 100.0, obstacleBox(o).distanceTo(gate.X, gate.Y), "the gate stands 100 px clear of %+v", o)
+	}
+	west, east := obstacleBox(piece.Obstacles[0]), obstacleBox(piece.Obstacles[1])
+	assert.Equal(t, 200.0, east.X-(west.X+west.W), "a 200 px gap between the flanks")
+
+	require.Len(t, piece.Dressing, 8, "eight dunes")
+	for _, d := range piece.Dressing {
+		assert.Equal(t, FieldDressingDune, d.Look)
+		outside := d.At.X < west.X || d.At.X > east.X+east.W
+		assert.True(t, outside, "the dune at %+v is heaped on a flank's outer side, not in the gap", d.At)
+		assert.Less(t, min(west.distanceTo(d.At.X, d.At.Y), east.distanceTo(d.At.X, d.At.Y)), 200.0, "the dune at %+v stands close against a flank", d.At)
+	}
+
+	assert.Empty(t, piece.LoreObjects, "no lore object, no stele")
+	assert.Equal(t, FieldLayout{Obstacles: piece.Obstacles, Dressing: piece.Dressing}, piece, "cliffs and dunes only")
+}
+
 // union is the smallest box holding both.
 func (b box) union(o box) box {
 	x, y := min(b.X, o.X), min(b.Y, o.Y)
