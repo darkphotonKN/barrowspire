@@ -21,8 +21,9 @@ import { FEN_EDGE_KIT } from "./fen";
 import { ROAD_EDGE_KIT } from "./road";
 import { SANDS_EDGE_KIT } from "./sands";
 import { BARRENS_EDGE_KIT } from "./barrens";
+import { AIN_VESHAN_EDGE_KIT } from "./ain_veshan";
 
-describe("the edge kits' registry (FS-J08ZC §D R22, R23)", () => {
+describe("the edge kits' registry (FS-J08ZC §D R22, R23; FS-R1SG7 §I R39)", () => {
   it("should map the hub and each outdoor field to the kit in its own file", () => {
     expect(EDGE_KITS).toEqual({
       hub: HUB_EDGE_KIT,
@@ -31,6 +32,7 @@ describe("the edge kits' registry (FS-J08ZC §D R22, R23)", () => {
       wayfarers_road: ROAD_EDGE_KIT,
       ashmar_sands: SANDS_EDGE_KIT,
       greywold_barrens: BARRENS_EDGE_KIT,
+      ain_veshan: AIN_VESHAN_EDGE_KIT,
     });
     for (const world of Object.keys(EDGE_KITS)) expect(edgeKitOf(world), world).toBe(EDGE_KITS[world as keyof typeof EDGE_KITS]);
   });
@@ -73,6 +75,7 @@ const WORLDS: Record<string, Omit<WildEdgeInput, "kit" | "reach" | "frame"> & { 
   wayfarers_road: { width: 6400, height: 4000, margin: 120, gates: [gate(40, 2000), gate(3400, 40), gate(5400, 3960)], keepClear: [], seed: worldSeed("field") },
   ashmar_sands: { width: 6000, height: 4800, margin: 120, gates: [gate(3000, 60)], keepClear: [], seed: worldSeed("field") },
   greywold_barrens: { width: 5600, height: 4800, margin: 120, gates: [gate(2800, 4760)], keepClear: [], seed: worldSeed("field") },
+  ain_veshan: { width: 3200, height: 2400, margin: 120, gates: [gate(1600, 60)], keepClear: [], seed: worldSeed("field") },
 };
 
 /** The side a point outside the map lies furthest past, as the planner names it. */
