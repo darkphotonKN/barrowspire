@@ -59,14 +59,14 @@ var fieldWren = types.CharacterInPlay{ID: uuid.New(), Name: "Wren", Class: "warr
 
 // The Meadows, the Fen, the Wayfarers' Road, the Greywold Barrens, the
 // Ashmar Sands, Castle Varnhold's four floors, the Tomb of the Veiled Queen,
-// the Tomb of the Scribe-Priest's two levels and the Tomb of the Nine Kings'
-// two levels are registered, and no Forest. R4;
+// the Tomb of the Scribe-Priest's two levels, the Tomb of the Nine Kings'
+// two levels and Ain Veshan are registered, and no Forest. R4;
 // FS-T1V3G §A R1, §F R37; FS-W7RM2 §A R3;
-// FS-94CK3 §A R1; FS-RSRDG §A R1, §B R10.
+// FS-94CK3 §A R1; FS-RSRDG §A R1, §B R10; FS-R1SG7 §A R1, R3.
 func TestFieldPlaces_RegistersEveryHandLaidField(t *testing.T) {
 	places := FieldPlaces()
 
-	require.Len(t, places, 14)
+	require.Len(t, places, 15)
 	assert.Equal(t, FieldGentleMeadows, places[0].ID)
 	assert.Equal(t, FieldForlornFen, places[1].ID)
 	assert.Equal(t, FieldWayfarersRoad, places[2].ID)
@@ -81,6 +81,7 @@ func TestFieldPlaces_RegistersEveryHandLaidField(t *testing.T) {
 	assert.Equal(t, FieldTombScribePriest2, places[11].ID)
 	assert.Equal(t, FieldTombNineKings1, places[12].ID)
 	assert.Equal(t, FieldTombNineKings2, places[13].ID)
+	assert.Equal(t, FieldAinVeshan, places[14].ID)
 	for _, place := range places {
 		assert.NotEqual(t, FieldID("forlorn_forest"), place.ID, "the Forest is retired")
 	}
@@ -587,6 +588,7 @@ var fieldWallBudgets = map[FieldID]int{
 	FieldTombScribePriest2: TombLevelWallBudget,     // FS-RSRDG §B R13
 	FieldTombNineKings1:    TombLevelWallBudget,     // FS-RSRDG §B R13
 	FieldTombNineKings2:    TombLevelWallBudget,     // FS-RSRDG §B R13
+	FieldAinVeshan:         AinVeshanWallBudget,     // FS-R1SG7 §C R16
 }
 
 // Every field place declares a wall budget, and the world built from it stands

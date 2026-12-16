@@ -73,6 +73,9 @@ func TestPlacedNPCs_EveryWorld_HaveTheirFrozenIDs(t *testing.T) {
 		string(FieldWayfarersRoad):   {"brother_wend": "Brother Wend"},
 		string(FieldGreywoldBarrens): {"gatewarden": "Gatewarden"},
 		string(FieldAshmarSands):     {"ishra": "Ishra"},
+		string(FieldAinVeshan): {
+			"tamsa": "Tamsa", "kemmat": "Kemmat", "ferrand": "Master Ferrand", "yessa": "Old Yessa", "nim": "Nim",
+		},
 	}
 
 	for world, npcs := range placedNPCsByWorld(t) {

@@ -122,9 +122,11 @@ type townBuilding struct {
 	Furnishings []hubFurnishing
 }
 
-// hubDoorFace is the outer wall a town building's street door is cut in. Both
-// face the camera in the iso view. Not the Inn's DoorOnEastFace, which says
-// where along its south wall the Inn's door stands. FS-R4MYX §Requirements 6.
+// hubDoorFace is the outer wall a town building's street door is cut in. The
+// hub's buildings use south and east, the two that face the camera in the iso
+// view; a field's huts may use any face, so a town's doors can face its middle
+// (FS-R1SG7 §C R13). Not the Inn's DoorOnEastFace, which says where along its
+// south wall the Inn's door stands. FS-R4MYX §Requirements 6.
 type hubDoorFace int
 
 const (
@@ -132,6 +134,10 @@ const (
 	hubDoorSouth hubDoorFace = iota
 	// hubDoorEast is a gap in the east wall, the south wall whole: the chapel's.
 	hubDoorEast
+	// hubDoorNorth is a gap in the north wall, the south wall whole.
+	hubDoorNorth
+	// hubDoorWest is a gap in the west wall, the south wall whole.
+	hubDoorWest
 )
 
 // String is the face as the town golden names it.
@@ -141,12 +147,16 @@ func (f hubDoorFace) String() string {
 		return "south"
 	case hubDoorEast:
 		return "east"
+	case hubDoorNorth:
+		return "north"
+	case hubDoorWest:
+		return "west"
 	default:
 		panic(unknownDoorFace(f))
 	}
 }
 
-// unknownDoorFace is the panic for a face that is neither south nor east: the
+// unknownDoorFace is the panic for a face that is none of the four: the
 // town's buildings are fixed map data, so one is a programming error, never a
 // south door by default.
 func unknownDoorFace(f hubDoorFace) string {
@@ -442,48 +452,53 @@ func (s *Session) addHubSolid(solid hubSolid) {
 	CreateWallEntity(s.EntityManager, WallConfig{X: solid.X, Y: solid.Y, Width: solid.W, Height: solid.H}, uuid.New())
 }
 
-// outerWalls is the five walls round a building: the north and west walls
-// whole, and of the south and east walls the one in its door face cut in two
-// either side of the door gap, the other whole.
+// outerWalls is the five walls round a building: three of its walls whole,
+// and the one in its door face cut in two either side of the door gap.
 func outerWalls(building townBuilding) []WallConfig {
 	gap := streetDoorGap(building)
 	eastX := building.X + building.W - hubWallThickness
 	southY := building.Y + building.H - hubWallThickness
 
-	walls := []WallConfig{
-		// north
-		{X: building.X, Y: building.Y, Width: building.W, Height: hubWallThickness},
-		// west
-		{X: building.X, Y: building.Y, Width: hubWallThickness, Height: building.H},
-	}
+	north := WallConfig{X: building.X, Y: building.Y, Width: building.W, Height: hubWallThickness}
+	west := WallConfig{X: building.X, Y: building.Y, Width: hubWallThickness, Height: building.H}
+	east := WallConfig{X: eastX, Y: building.Y, Width: hubWallThickness, Height: building.H}
+	south := WallConfig{X: building.X, Y: southY, Width: building.W, Height: hubWallThickness}
 
 	switch building.DoorFace {
 	case hubDoorSouth:
-		eastOfDoor := gap.X + gap.Width
-		return append(walls,
-			// east, whole
-			WallConfig{X: eastX, Y: building.Y, Width: hubWallThickness, Height: building.H},
-			// south, either side of the door gap
-			WallConfig{X: building.X, Y: southY, Width: gap.X - building.X, Height: hubWallThickness},
-			WallConfig{X: eastOfDoor, Y: southY, Width: building.X + building.W - eastOfDoor, Height: hubWallThickness},
-		)
+		return append([]WallConfig{north, west, east}, acrossDoor(south, gap)...)
 	case hubDoorEast:
-		southOfDoor := gap.Y + gap.Height
-		return append(walls,
-			// south, whole
-			WallConfig{X: building.X, Y: southY, Width: building.W, Height: hubWallThickness},
-			// east, either side of the door gap
-			WallConfig{X: eastX, Y: building.Y, Width: hubWallThickness, Height: gap.Y - building.Y},
-			WallConfig{X: eastX, Y: southOfDoor, Width: hubWallThickness, Height: building.Y + building.H - southOfDoor},
-		)
+		return append([]WallConfig{north, west, south}, alongDoor(east, gap)...)
+	case hubDoorNorth:
+		return append([]WallConfig{west, east, south}, acrossDoor(north, gap)...)
+	case hubDoorWest:
+		return append([]WallConfig{north, east, south}, alongDoor(west, gap)...)
 	default:
 		panic(unknownDoorFace(building.DoorFace))
 	}
 }
 
+// acrossDoor is a north or south wall cut in two either side of its door gap.
+func acrossDoor(wall, gap WallConfig) []WallConfig {
+	pastDoor := gap.X + gap.Width
+	return []WallConfig{
+		{X: wall.X, Y: wall.Y, Width: gap.X - wall.X, Height: wall.Height},
+		{X: pastDoor, Y: wall.Y, Width: wall.X + wall.Width - pastDoor, Height: wall.Height},
+	}
+}
+
+// alongDoor is an east or west wall cut in two either side of its door gap.
+func alongDoor(wall, gap WallConfig) []WallConfig {
+	pastDoor := gap.Y + gap.Height
+	return []WallConfig{
+		{X: wall.X, Y: wall.Y, Width: wall.Width, Height: gap.Y - wall.Y},
+		{X: wall.X, Y: pastDoor, Width: wall.Width, Height: wall.Y + wall.Height - pastDoor},
+	}
+}
+
 // streetDoorGap is a building's street door as cut: the rect of its door face's
 // wall left open between the two segments. A south door stands doorGapWest in
-// from the west edge; an east door is centred in the east wall.
+// from the west edge; a door in any other face is centred in its wall.
 //
 // The WallConfig it returns is the opening itself, never a wall to create:
 // outerWalls walls either side of it, and the town golden records it as the
@@ -500,6 +515,20 @@ func streetDoorGap(building townBuilding) WallConfig {
 	case hubDoorEast:
 		return WallConfig{
 			X:      building.X + building.W - hubWallThickness,
+			Y:      building.Y + (building.H-hubDoorWidth)/2,
+			Width:  hubWallThickness,
+			Height: hubDoorWidth,
+		}
+	case hubDoorNorth:
+		return WallConfig{
+			X:      building.X + (building.W-hubDoorWidth)/2,
+			Y:      building.Y,
+			Width:  hubDoorWidth,
+			Height: hubWallThickness,
+		}
+	case hubDoorWest:
+		return WallConfig{
+			X:      building.X,
 			Y:      building.Y + (building.H-hubDoorWidth)/2,
 			Width:  hubWallThickness,
 			Height: hubDoorWidth,

@@ -61,6 +61,7 @@ var everyEntryStamp = FieldStamp{
 			Furnishings: []hubFurnishing{{Kind: "cot", X: 150, Y: 150, W: 30, H: 60}},
 		}},
 		Roads:    []FieldRoad{{Name: "a track", Points: []FieldPoint{{X: 4, Y: 9}, {X: 80, Y: 12}}}},
+		Ground:   []FieldGroundPatch{{X: 9, Y: 11, W: 520, H: 360, Look: FieldGroundTilled}},
 		Dressing: []FieldDressing{{At: FieldPoint{X: 8, Y: 16}, Look: FieldDressingDune}},
 	},
 }
@@ -139,6 +140,7 @@ func TestLayStamps_OffsetsEveryEntryByItsOrigin(t *testing.T) {
 			Furnishings: []hubFurnishing{{Kind: "cot", X: 1150, Y: 350, W: 30, H: 60}},
 		}},
 		Roads:    []FieldRoad{{Name: "a track", Points: []FieldPoint{{X: 1004, Y: 209}, {X: 1080, Y: 212}}}},
+		Ground:   []FieldGroundPatch{{X: 1009, Y: 211, W: 520, H: 360, Look: FieldGroundTilled}},
 		Dressing: []FieldDressing{{At: FieldPoint{X: 1008, Y: 216}, Look: FieldDressingDune}},
 	}, layout)
 	assert.Equal(t, 200.0, everyEntryStamp.Piece.Buildings[0].Partition.X, "the stamp's partition is untouched")
@@ -184,8 +186,8 @@ func TestLayStamps_ComposesThePlacedStampsInOrder(t *testing.T) {
 
 // What LayStamps hands back shares nothing with the stamp: changing it, down
 // to a camp's spots and their elite rules, a patrol's route, a dormant slot's
-// creatures, a resident's spot, a road's points and a dressing entry's point,
-// leaves the next laying as it was.
+// creatures, a resident's spot, a road's points, a ground patch and a
+// dressing entry's point, leaves the next laying as it was.
 // R66 (copies, as the Meadows' layout always handed out).
 func TestLayStamps_HandsOutCopies(t *testing.T) {
 	placed := []PlacedStamp{{Stamp: everyEntryStamp, At: FieldPoint{X: 100, Y: 100}}}
@@ -200,6 +202,7 @@ func TestLayStamps_HandsOutCopies(t *testing.T) {
 	first.Dormant[0].Creatures[0].Weight = 9
 	first.Residents[0].X = -1
 	first.Roads[0].Points[0].X = -1
+	first.Ground[0].X = -1
 	first.Dressing[0].At.X = -1
 
 	assert.Equal(t, LayStamps(placed), LayStamps(placed))
@@ -214,6 +217,7 @@ func TestLayStamps_HandsOutCopies(t *testing.T) {
 	assert.Equal(t, 3.0, again.Dormant[0].Creatures[0].Weight)
 	assert.Equal(t, 122.0, again.Residents[0].X)
 	assert.Equal(t, 104.0, again.Roads[0].Points[0].X)
+	assert.Equal(t, 109.0, again.Ground[0].X)
 	assert.Equal(t, 108.0, again.Dressing[0].At.X)
 	assert.Equal(t, 3.0, everyEntryStamp.Piece.Obstacles[0].X, "the stamp itself is untouched")
 }

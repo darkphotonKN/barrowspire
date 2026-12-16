@@ -12,8 +12,8 @@ import (
 * A field zone is hand-laid from stamps (ADR-0117; FS-X2F2H §Change: A
 * sprawling Meadows R65). A stamp is a named, reusable layout piece, its
 * entries (keep-outs and, where it has them, spawn points, camps, patrols,
-* bosses, dormant slots, chests, lore objects, residents, huts, roads,
-* dressing)
+* bosses, dormant slots, chests, lore objects, residents, huts, roads, ground
+* patches, dressing)
 * given relative to its own origin; placing it at a point offsets every entry by
 * that point. A zone owns only its own placements, in its map file; the stamps
 * here are shared by every zone that lays from them.
@@ -38,8 +38,8 @@ type PlacedStamp struct {
 // LayStamps composes the placed stamps into one layout, in order, each entry
 // offset by its stamp's origin. What it hands back is fresh, down to a camp's
 // spots and their elite rules, a patrol's route, a dormant slot's creatures, a
-// chamber's centre, a road's points and its dressing: no caller shares the
-// stamps' data.
+// chamber's centre, a road's points, its ground patches and its dressing: no
+// caller shares the stamps' data.
 func LayStamps(placed []PlacedStamp) FieldLayout {
 	var layout FieldLayout
 	for _, p := range placed {
@@ -103,6 +103,10 @@ func LayStamps(placed []PlacedStamp) FieldLayout {
 			road.Points = offsetPoints(road.Points, dx, dy)
 			layout.Roads = append(layout.Roads, road)
 		}
+		for _, g := range piece.Ground {
+			g.X, g.Y = g.X+dx, g.Y+dy
+			layout.Ground = append(layout.Ground, g)
+		}
 		for _, d := range piece.Dressing {
 			d.At = d.At.offset(dx, dy)
 			layout.Dressing = append(layout.Dressing, d)
@@ -137,6 +141,13 @@ const (
 	FieldDressingScrub FieldDressingLook = "scrub"
 	// FieldDressingReeds is reeds at the water's edge.
 	FieldDressingReeds FieldDressingLook = "reeds"
+)
+
+// Ain Veshan's own dressing look (FS-R1SG7 §C R14); its reeds and scrub are
+// the Sands'.
+const (
+	// FieldDressingCrops is a row of green crops on a tilled plot.
+	FieldDressingCrops FieldDressingLook = "crops"
 )
 
 // The tombs' dressing looks (FS-RSRDG §B R11, R17).
