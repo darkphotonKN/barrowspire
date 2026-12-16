@@ -7,15 +7,16 @@ import { RUN_AXIS, THICKET_DEPTH, type EdgeKit, type EdgeRun, type WildSide } fr
  * -x, and none is wanted: a face turned up the screen is turned from the camera, so the south and
  * east walls show the camera their face and the town their unseen back.
  *
- * - **North and west:** the cliffs close behind the thicket, the palms just in front of them, both
+ * - **North and west:** the cliffs close the thicket's far edge, where the wild band starts, so the
+ *   whole high desert lies behind them; the palms stand inside the thicket at their foot. Both are
  *   behind the map on screen and sorted behind it by their foot (R13): any height.
  * - **South and east:** the cliffs stand clear of the setback where their frame (and their stand-in's)
  *   clears a player at the edge (R13; the planner checks every one), the palms past them in front of
  *   their face, where the palm's taller frame clears a player too.
  */
 const RING: Record<WildSide, { cliff: number; palm: number }> = {
-  n: { cliff: THICKET_DEPTH + 60, palm: THICKET_DEPTH + 10 },
-  w: { cliff: THICKET_DEPTH + 60, palm: THICKET_DEPTH + 10 },
+  n: { cliff: THICKET_DEPTH, palm: THICKET_DEPTH - 40 },
+  w: { cliff: THICKET_DEPTH, palm: THICKET_DEPTH - 40 },
   s: { cliff: 300, palm: 360 },
   e: { cliff: 300, palm: 360 },
 };
@@ -49,12 +50,14 @@ const ring = (side: WildSide): EdgeRun[] => [
  *   face, drawn as a `desert_outcrop` until it is baked and loaded (R20), and a `desert_palm` run at
  *   its foot ({@link RING}). Each wall is the length baked along its own side (`x` north and south,
  *   `y` west and east) and carries on round its corners to meet the next; the palms stop at their
- *   side's ends, since carried round they would cross the next wall. A plan held to its cap never thins a run (R16), and the north gate's
- *   corridor (R14) is the ring's one opening: the way back to the Sands.
+ *   side's ends, since carried round they would cross the next wall. A plan held to its cap never
+ *   thins a run (R16), and the north gate's corridor (R14) is the ring's one opening: the way back
+ *   to the Sands.
  * - **The hollow's thicket:** palms and scrub, so the palms crowd the cliffs' foot on the north and
  *   west; on the south and east they give way within the setback to the scrub (R13).
  * - **Beyond the cliffs:** the high desert, `wild_mesa` (stood as `desert_outcrop` until baked),
- *   outcrops and dunes, with scrub among them.
+ *   outcrops and dunes, with scrub among them. On the north and west all of it lies past the cliffs;
+ *   on the south and east, where the setback holds the cliffs out (R13), it starts inside them.
  *
  * No tint: the town's desert pieces stand untinted, so a tint here would show a seam at the edge.
  * No flats: the row names none, and the ground runs on in the town's own sand.

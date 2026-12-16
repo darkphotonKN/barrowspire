@@ -66,7 +66,7 @@ describe("Ain Veshan's edge kit (FS-R1SG7 §I R39–R40, FS-J08ZC R25 Ain Veshan
     expect(AIN_VESHAN_EDGE_KIT.pieces.some((p) => p.low && p.bands.includes("thicket"))).toBe(true);
   });
 
-  it("should ring the hollow with one cliff run a side, laid a cliff's span apart, beyond the thicket, a palm run at each one's face", () => {
+  it("should ring the hollow with one cliff run a side, laid a cliff's span apart, at or beyond the thicket's edge, a palm run at each one's face", () => {
     const cliffs = runs.filter((r) => r.sheet === "wild_cliff");
     const palms = runs.filter((r) => r.sheet === "desert_palm");
     for (const side of ["n", "e", "s", "w"] as const) {
@@ -76,7 +76,7 @@ describe("Ain Veshan's edge kit (FS-R1SG7 §I R39–R40, FS-J08ZC R25 Ain Veshan
       expect(palm.length, side).toBe(1);
       // WILD_CLIFF.span: two tile edges, anchor to anchor, so each length joins the next
       expect(cliff[0].pitch, side).toBe(80);
-      expect(cliff[0].depth, side).toBeGreaterThan(THICKET_DEPTH);
+      expect(cliff[0].depth, side).toBeGreaterThanOrEqual(THICKET_DEPTH);
       expect(cliff[0].low, side).toBeFalsy();
       // the face is +y or +x: toward the map on the north and west, toward the camera on the south and east
       const faceOut = side === "s" || side === "e";
@@ -204,6 +204,22 @@ describe("Ain Veshan's wild edge, planned from its kit (FS-R1SG7 §I R39; FS-J08
         expect(frames.length, p.sheet).toBeGreaterThan(0);
         for (const f of frames) expect(coversAPlayer(f, p.at), `${p.sheet} ${p.at.x},${p.at.y}`).toBe(false);
       }
+    });
+  });
+
+  it("should stand the high desert beyond the north and west cliffs, none of it between a cliff and the town", () => {
+    // the north and west faces turn toward the town: a wild piece short of its cliff would stand
+    // on the town's side of it, among the palms, in front of the face the camera sees
+    const cliffDepth = (side: string) => runs.find((r) => r.sheet === "wild_cliff" && r.side === side)!.depth;
+    const { standing } = plan(baked, { standing: Infinity, flat: Infinity });
+    const wild = standing.filter((p) => p.band === "wild" && (p.side === "n" || p.side === "w"));
+    expect(wild.length).toBeGreaterThan(0);
+    for (const p of wild) expect(p.past, `${p.sheet} ${p.side} ${p.at.x},${p.at.y}`).toBeGreaterThanOrEqual(cliffDepth(p.side));
+    // the south and east cliffs are held out at the setback (R13), so the wild there starts inside them
+    const inside = standing.filter((p) => p.band === "wild" && (p.side === "s" || p.side === "e") && p.past < cliffDepth(p.side));
+    console.info("Ain Veshan wild edge: wild pieces inside the south and east cliffs", {
+      s: inside.filter((p) => p.side === "s").length,
+      e: inside.filter((p) => p.side === "e").length,
     });
   });
 
