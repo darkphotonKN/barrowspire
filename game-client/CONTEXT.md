@@ -123,7 +123,9 @@ translation belongs to the surface that renders words.
   server door. Drawn as a **house** (rendering terms below); "town building" is the place,
   "house" the drawing.
 - **Door face** — the outer wall a town building's door gap is in: south, or east for the chapel
-  (FS-R4MYX). Both face the camera. Thresholds, door spurs and the minimap's notch follow it.
+  (FS-R4MYX); the hub uses only these two, which face the camera. A field's **hut** may also face
+  north or west, so a town's doors can face its middle (Ain Veshan's huts face its plaza; FS-R1SG7
+  §C R13), and the hut kit draws all four. Thresholds, door spurs and the minimap's notch follow it.
 - **The Inn** — the town's tavern: one cozy room, the innkeeper behind a counter, patrons at three
   tables, a hearth. Nothing to buy, no rooms to rent, no upstairs.
 - **The chapel** — the whitewashed stone church below the square (FS-R4MYX, owner feedback F6):

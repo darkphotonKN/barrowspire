@@ -380,3 +380,5 @@ Records only; no behaviour changes and no new decision.
 - Clicking a lore object or resident with the pointer (the field's pointer aims attacks); E only.
 - Every zone's own lore text, residents' lines, hut looks and placements: the zone FSs' content (`Content: FS-6J5F3`).
 - Any change to the hub's town, the Spire's lore pieces, or the matchmaker.
+
+## Change: Ain Veshan → FS-R1SG7

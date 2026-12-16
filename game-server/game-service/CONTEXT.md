@@ -186,9 +186,12 @@ a bare "the hub". Renaming the dispatcher was considered and not taken.
 - **Door gap** — the opening cut in a town building's door face, a run door wide. Just a gap:
   **no door entity**, nothing to open, lock or sync. Unlike a run's house (`AddBuilding`), which
   hangs a door in its gap.
-- **Door face** (FS-R4MYX) — the outer wall a town building's street door is cut in: **south**
-  (the default; the store, the Inn, the smithy) or **east** (the chapel). Both face the camera in
-  the iso view. Not the Inn's `DoorOnEastFace`, which says where along its south wall the Inn's
+- **Door face** (FS-R4MYX, FS-R1SG7 §C R13) — the outer wall a town building's street door is
+  cut in: **south** (the default; the store, the Inn, the smithy), **east** (the chapel), **north**
+  or **west**. The hub's buildings use only south and east, the two that face the camera in the
+  iso view. A field's huts may use any of the four, so a town's doors can face its middle (Ain
+  Veshan's huts face its plaza); a door on a north or west face is cut in a wall the camera sees
+  from behind. Not the Inn's `DoorOnEastFace`, which says where along its south wall the Inn's
   door stands (against its partition's east face, ADR-0073).
 - **Interior** — the inside of an enterable town building, **in the same world**: same session,
   same tick, same broadcast, entered by walking through the door gap. Not a separate world, scene,

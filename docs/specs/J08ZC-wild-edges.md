@@ -100,6 +100,10 @@ Barrens. It is all drawn by the client, nobody can walk into it, and it never co
     reach. Feet stay inside the camera's reach box and outside the map. **[user]** "wilderness you
     cant walk to"; **[charter default]** a dense first band of ~4 tiles, then thinning to the
     camera's limit.
+    *Tuned 2026-12-17 (I-J08ZC-4 round 2, 2b39d6d1):* the floor is reached at 720 world px
+    (18 tiles), was 960 (24 tiles); its density stays 0.04 (`WILD_FLOOR = { density: 0.04, at: 720 }`).
+    With the wild now running on to the camera's reach (R16's tune), the nearer floor keeps every
+    camera position within `WILD_SHOWN_MAX` (R17).
 13. **Nothing covers a player.** On the south and east sides, which stand in front of the map on
     screen, only pieces the kit marks `low` may stand within `FRONT_SETBACK` of the edge (starting
     160 world px). A `low` piece is drawn no taller than a player's knee (e.g. a bush, a rock, ash
@@ -127,6 +131,14 @@ Barrens. It is all drawn by the client, nobody can walk into it, and it never co
     1 600) or `WILD_CAP.flat` flat pieces (starting 2 400). When a plan would exceed a cap, the
     farthest pieces are thinned first, never the thicket. The planner test logs every world's
     counts. **[charter default]**
+    *Tuned 2026-12-17 (I-J08ZC-4 round 2, 2b39d6d1):* the starting caps cut the wild short of the
+    camera's limit in the fields (a few hundred px past the edge), so they are raised to
+    `WILD_CAP.standing` 5 000 (was 1 600) and `WILD_CAP.flat` 4 000 (was 2 400). The cap is a bound on
+    cost, never on reach: every world's kit plans under it (the Sands, the most, about 3 400
+    standing; the Fen about 2 500 flat), and what a frame draws stays held by the chunks (R17). A
+    kit's runs (R22) are never thinned either, like the thicket: a ridge or a wall thinned by plan
+    order would lose a rank on some sides only. A per-world test holds that the wild reaches the
+    camera's limit.
 17. **Culled with the ground's chunks.** Standing pieces join a `ChunkVisibility` over the world's
     ground `ChunkGrid` (`render/world/chunks.ts`, FS-KE075 §H.45), and the scene updates it as the
     camera moves, as a Spire floor does. A piece is shown only while its chunk is near the camera.
@@ -280,7 +292,7 @@ Everything else in those FSs stands, including FS-KSD6K R13 (no horizon). The ca
 - [ ] `planWildEdge` (or the planner's equivalent) is pure, uses only `tileHash` and the world seed, and returns the same plan for the same inputs: a test builds each world's plan twice and compares.
 - [ ] Every planned foot lies outside `[0, w] × [0, h]` and inside the camera's reach box.
 - [ ] Along every edge outside the gate corridors, no 1.5-tile stretch has no standing thicket piece (test per world, with its kit).
-- [ ] Density past the thicket falls to its floor, and no world exceeds `WILD_CAP` (test per world logs counts). Thinning takes the farthest pieces first and never the thicket.
+- [ ] Density past the thicket falls to its floor, and no world exceeds `WILD_CAP` (test per world logs counts). Thinning takes the farthest pieces first and never the thicket. *Tuned 2026-12-17 (R16's tune):* nor a kit's runs, and every outdoor world's wild reaches the camera's limit (test per world).
 - [ ] Occlusion property: on the south and east sides, every piece within `FRONT_SETBACK` is `low`, and no piece's drawn frame overlaps the drawn box of a player anywhere on those edges. The test runs with stand-in frame sizes and with baked frame sizes for every world.
 - [ ] Every gate within `GATE_EDGE` of an edge has a corridor with no standing foot in it, out to the camera's reach. A door or a gate inside the map opens none.
 - [ ] The hub's plan keeps every standing foot out of `HUB_APRONS`, the Spire facade's footprint and frame, the east road's fences, the daylight pool and the `HUB_BEYOND_EDGE` spots' radii. The facade's top is still never on screen.
