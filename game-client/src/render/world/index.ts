@@ -92,6 +92,7 @@ export {
   TOMB_LOOKS,
   WAYFARERS_LOOK,
   doorsInLandmarks,
+  fieldGroundEdge,
   fieldLook,
   torchRadius,
   type FieldLook,

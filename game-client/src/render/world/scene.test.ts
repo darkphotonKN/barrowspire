@@ -54,7 +54,10 @@ describe("GroundLayer's world (FS-KSD6K §Requirements 16)", () => {
       aprons: [],
       margin: 0,
     };
-    expect([aproned, margined, hub]).toHaveLength(3);
+    // @ts-expect-error nor ground running on past it (FS-J08ZC §B R5)
+    const runOn: GroundWorld = { ...faded, runOn: true };
+    const outdoor: GroundWorld = { width: 1, height: 1, kind: "field", runOn: true, margin: 120 };
+    expect([aproned, margined, hub, runOn, outdoor]).toHaveLength(5);
   });
 });
 
@@ -705,6 +708,25 @@ describe("GroundLayer in chunks (FS-KE075 §H.44)", () => {
     expect(rts.map((r) => r.visible)).toEqual(rts.map((_, i) => i !== 1));
     ground.destroy();
     expect(rts.every((r) => r.destroyed)).toBe(true);
+  });
+});
+
+describe("GroundLayer running on past an outdoor world's edge (FS-J08ZC §B R5, R7)", () => {
+  const { art } = library(["ground_grass"]);
+  const world = { width: 400, height: 400, kind: "field" as const, runOn: true as const, margin: 120 };
+
+  it("should paint the camera's reach, out to its margin, the ground past the edge darkened and nothing erased", () => {
+    const { scene, rts, graphics } = groundStage();
+    new GroundLayer(scene, art, world);
+    const b = projectedBounds(400, 400, 120);
+    expect(rts.map((r) => r.at)).toEqual([[b.x, b.y, Math.ceil(b.width), Math.ceil(b.height)]]);
+    const shaded = rts[0].stamps.filter((s) => s.config?.tint !== undefined);
+    expect(shaded.length).toBeGreaterThan(0);
+    // no fade into pitch: nothing drawn to erase with
+    expect(graphics).toHaveLength(0);
+    const map = groundStage();
+    new GroundLayer(map.scene, art, { width: 400, height: 400, kind: "field", margin: 120 });
+    expect(rts[0].stamps.length).toBeGreaterThan(map.rts[0].stamps.length);
   });
 });
 

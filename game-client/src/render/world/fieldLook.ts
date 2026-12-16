@@ -1,7 +1,8 @@
 /**
  * Each field world's look (FS-X2F2H §Requirements 54, CONTEXT.md "Field world"): the ground it
- * lays, the daylight it is lit by, what stands on its keep-outs, and the flat tint past its map's
- * edge (FS-KSD6K §Requirements 14). One entry per field id, so a field is drawn by adding its
+ * lays, the daylight it is lit by and what stands on its keep-outs. Past an outdoor field's edge
+ * its own ground runs on, past an interior's lies the dark ({@link fieldGroundEdge}, FS-J08ZC §B R5,
+ * R7). One entry per field id, so a field is drawn by adding its
  * entry here, as the Forlorn Fen is (FS-T1V3G §C). A field with no entry is drawn as
  * the Meadows. An interior field world (ADR-0113: a castle floor, a tomb level, the dev cellar) is
  * drawn dark by joining {@link INTERIOR_FIELDS}, the one list of interiors by id (FS-JMQ16 §H R34);
@@ -42,11 +43,6 @@ interface FieldLookBase {
   ground: GroundLook;
   /** The field's fixed daylight (guideline "Lighting": fixed per field). */
   ambient: number;
-  /**
-   * The edge tint: the one flat colour past the map's edge, the camera's background, which the
-   * ground fades into at the edge (FS-KSD6K §Requirements 14, 16). Nothing else is drawn there.
-   */
-  beyond: number;
   /** Props strewn along the trails' verges (a forest, FS-3QHQZ §Requirements 28). */
   verges?: VergeLean;
   /** A low mist drifting over the ground (a forest, FS-3QHQZ §Requirements 27; the Fen, FS-T1V3G §C R23). */
@@ -118,8 +114,8 @@ export type FieldLook = FieldLookBase &
   );
 
 /**
- * Gentle Meadows (D18): cozy, daylit greens, sparse trees, a soft muted green-grey past its edge.
- * The grass is the outdoor family's, tinted toward arcane-deep's green and lifted well past the
+ * Gentle Meadows (D18): cozy, daylit greens, sparse trees. The grass is the outdoor family's,
+ * tinted toward arcane-deep's green and lifted well past the
  * baked sheet, under a warm vellum-and-amber daylight at full value. Brightness is not capped for the readability floor:
  * in a field every marker wears a dark outline (`FIELD_MARKER_OUTLINE`), which carries 3:1
  * against any ground. The grass is ground material, never the safe channel: a lit meadow green,
@@ -158,8 +154,6 @@ export const MEADOWS_LOOK = {
       hollow: mix(BARROW_HEX.pitch, BARROW_HEX.barrowDeep, 0.35),
     },
   },
-  // a soft muted green-grey: the open field falling away calm, no painted sky (FS-KSD6K R14)
-  beyond: mix(mix(BARROW_HEX.arcaneDeep, BARROW_HEX.slate, 0.5), BARROW_HEX.necrotic, 0.25),
 } satisfies FieldLook;
 
 /**
@@ -167,7 +161,7 @@ export const MEADOWS_LOOK = {
  * recoloured a richer, deeper green (less vellum in the tint, less lift), under the Meadows' own warm
  * daylight; oaks and pines in its groves and copses with bushes beneath, rocks on the small
  * keep-outs, the Meadows' water along its stream and the Meadows' dens; dirt roads from its golden,
- * a bridge and a ford at its crossings; a deeper green-grey past its edge. The markers wear the field
+ * a bridge and a ford at its crossings. The markers wear the field
  * outline, as in every field. Its camps from the road kit (§F R28): the campfire burning with a torch's
  * flame and pool, a canvas or hide tent, a bedroll and the town's crates round each fire.
  */
@@ -194,8 +188,6 @@ export const WAYFARERS_LOOK = {
     },
   },
   roads: { plan: WAYFARERS_ROADS, crossings: { bridge: "bridge_plank", ford: "ford_stones" } },
-  // the open country falling away deeper and greener than the Meadows' edge (FS-KSD6K R14)
-  beyond: mix(mix(BARROW_HEX.arcaneDeep, BARROW_HEX.slate, 0.4), BARROW_HEX.pitch, 0.3),
 } satisfies FieldLook;
 
 /** Wet and dark: the multiply over the Fen's dead trees, graves and drowned houses (FS-T1V3G §C R22, R25). */
@@ -207,7 +199,7 @@ const FEN_WET = atValue(mix(BARROW_HEX.slate, BARROW_HEX.arcaneDeep, 0.4), 0.72)
  * boardwalks read as the way through; its bog water is the baked bog sheet laid on every `water`
  * keep-out with reeds at its edges; its chapel ruins broken wall pieces; and every other keep-out a
  * stand of dead and drowned trees, wet-dark, no living canopy. A thicker, lower green-grey mist than
- * the old Forest's, wisps at the golden's points, and a flat bog-black past its edge. The markers
+ * the old Forest's, and wisps at the golden's points. The markers
  * wear the field outline, as in every field.
  */
 export const FEN_LOOK = {
@@ -261,8 +253,6 @@ export const FEN_LOOK = {
     drowned: { stumps: "wall_front_plain", ridge: "roof_ridge" },
     wet: FEN_WET,
   },
-  // bog-black: still water falling away into the dark past the edge (FS-KSD6K R14)
-  beyond: mix(BARROW_HEX.pitch, mix(BARROW_HEX.arcaneDeep, BARROW_HEX.necrotic, 0.5), 0.22),
 } satisfies FieldLook;
 
 /**
@@ -272,7 +262,7 @@ export const FEN_LOOK = {
  * hopeful patch and a hashed scatter); a cold grey daylight; dead trees and snags on its groves,
  * rocks on its small keep-outs, a ruin as crumbled wall, a watchtower, a toppled statue and a helm
  * cairn as their props; broken paving along its roads; the castle in the middle laid from the wire;
- * a grey ash mist drifting fast on the wind (D16, visual only); and a cold grey past its edge. The
+ * and a grey ash mist drifting fast on the wind (D16, visual only). The
  * markers wear the field outline, as in every field.
  */
 export const BARRENS_LOOK = {
@@ -321,8 +311,6 @@ export const BARRENS_LOOK = {
     alpha: 0.26,
     drift: { x: 30, y: 7 },
   },
-  // a cold grey: the bleak north falling away past the edge (FS-KSD6K R14)
-  beyond: mix(mix(BARROW_HEX.slate, BARROW_HEX.slateLight, 0.4), BARROW_HEX.frost, 0.06),
 } satisfies FieldLook;
 
 /**
@@ -334,8 +322,8 @@ export const BARRENS_LOOK = {
  * props (the tall ones fade over a player), the oasis as still water with reeds at its edge, and an
  * outcrop, no kind, or a kind it does not know as sandstone outcrops (the baked rock re-tinted,
  * I-RSRDG-12). The golden's dunes and ripples lie flat under every body, its bones, scrub and reeds
- * stand low. A pale warm heat shimmer drifts quick and faint over it, and a pale sun-bleached sand
- * haze lies past its edge. The markers wear the field outline, as in every field.
+ * stand low. A pale warm heat shimmer drifts quick and faint over it. The markers wear the field
+ * outline, as in every field.
  */
 export const SANDS_LOOK = {
   ground: {
@@ -387,8 +375,6 @@ export const SANDS_LOOK = {
     alpha: 0.16,
     drift: { x: 38, y: -9 },
   },
-  // a pale, sun-bleached sand haze: the desert falling away into glare past the edge (FS-KSD6K R14)
-  beyond: mix(mix(BARROW_HEX.vellum, BARROW_HEX.amberBright, 0.2), BARROW_HEX.silver, 0.15),
 } satisfies FieldLook;
 
 /**
@@ -408,7 +394,6 @@ export const INTERIOR_WORLD_LOOK = {
     undergrowth: ["broken_crate"],
     rocks: ["rubble", "bone_pile"],
   },
-  beyond: BARROW_HEX.pitch,
 } satisfies FieldLook;
 
 /**
@@ -480,6 +465,18 @@ export const torchRadius = (look: FieldLook): number => look.torch ?? PLAYER_TOR
 
 /** Whether `place` (a field id, or `hub`) is an interior world: false for the hub and every outdoor field. */
 export const isInteriorField = (place: string): boolean => INTERIOR_FIELDS.has(place);
+
+/**
+ * How a field's ground meets its map's edge (FS-J08ZC §B R5, R7): an outdoor field's runs on over
+ * the whole camera reach, out to the camera's `margin`; an interior's fades into the pitch the camera
+ * shows past it, as it always has.
+ */
+export function fieldGroundEdge(
+  field: string,
+  margin: number,
+): { runOn: true; margin: number } | { fadeEdge: true } {
+  return isInteriorField(field) ? { fadeEdge: true } : { runOn: true, margin };
+}
 
 /** Every field's look, by field id: each interior world's is {@link INTERIOR_WORLD_LOOK}, but a castle floor's and a tomb level's their own. */
 export const FIELD_LOOKS: Partial<Record<FieldId, FieldLook>> = {

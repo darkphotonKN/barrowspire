@@ -335,8 +335,9 @@ export const HUB_BEYOND_EDGE_FENCES: FenceRun[] = [
 ];
 
 /**
- * Ground past the edge at each gate (FS-0XMCP R18): fading out over `fade` world px from where it
- * leaves the map (`from`, on the edge at the gate) into the dark, within its rect. The trail runs
+ * Ground past the edge at each gate (FS-0XMCP R18): its paths fading out over `fade` world px from
+ * where they leave the map (`from`, on the edge at the gate) into the hub's own ground running on
+ * past the edge (FS-J08ZC §B R8), within its rect. The trail runs
  * west into the trees, the road east onto lighter ground (HubScene lights it), and the lane north
  * under the Spire's steps. The ground plan carries HUB_PATHS through them.
  */

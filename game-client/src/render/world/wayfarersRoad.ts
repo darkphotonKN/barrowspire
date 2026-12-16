@@ -14,6 +14,7 @@
 // by path, not the barrel: the barrel pulls in the Phaser drawing helpers
 import type { Point, Rect } from "@/render/iso/projection";
 import golden from "./wayfarersRoad.golden.json";
+import { ROAD_RUN_ON } from "./ground";
 import {
   WATER_BANK,
   planRoadHome,
@@ -68,8 +69,11 @@ export interface RoadLook {
 export const ROAD_HALF = 80;
 /** How far apart along a road its dirt squares are laid, world px: close, so its edge reads smooth on the tile grid. */
 const ROAD_STEP = 40;
-/** How far a road runs on past the map's edge it ends on, so the edge row reads as dirt, never a blend. */
-const ROAD_OUT = 160;
+/**
+ * How far a road runs on past the map's edge it ends on: as far as it fades into the wild ground
+ * there (FS-J08ZC §B R8), so the edge row reads as dirt, never a blend.
+ */
+const ROAD_OUT = ROAD_RUN_ON;
 
 /** The map edge a road end lies on, if it lies on one, and the way out over it. */
 function edgeOut(p: Point, size: RoadPlan["size"]): Point | undefined {
@@ -90,8 +94,8 @@ const square = (c: Point): Rect => ({
 /**
  * Every road's dirt (§F R25): a 160 px square every `ROAD_STEP` along each leg of its polyline, so
  * the ground lays it as one run of dirt, blended into the grass by the grass–dirt tile; a road
- * ending on the map's edge runs on over it, and the ground fades it out there with everything else
- * (FS-KSD6K R16).
+ * ending on the map's edge runs on over it, and the ground fades it into the wild ground there
+ * (FS-J08ZC §B R8).
  */
 export function planRoadPaths(plan: RoadPlan): Rect[] {
   const rects: Rect[] = [];

@@ -124,8 +124,8 @@ interface GroundWorldBase {
 }
 
 /**
- * A `GroundLayer`'s world: either its ground runs on past the edge (aprons, a margin), or it fades
- * out at the edge with nothing painted past it, never both.
+ * A `GroundLayer`'s world: either its ground runs on past the edge (aprons, a margin, or all the way
+ * round), or it fades out at the edge with nothing painted past it, never both.
  */
 export type GroundWorld = GroundWorldBase &
   (
@@ -134,17 +134,24 @@ export type GroundWorld = GroundWorldBase &
         aprons?: readonly Apron[];
         /** Screen px of ground painted past the projected map; absent, GROUND_MARGIN. */
         margin?: number;
+        /**
+         * An outdoor world (FS-J08ZC §B R5): its own ground runs on past every edge over all of
+         * `margin`, darkening with distance, its roads and aprons fading into it. `margin` is then the
+         * camera's, never less.
+         */
+        runOn?: true;
         fadeEdge?: false;
       }
     | {
         /**
-         * The ground fades out at the map's edge into the camera's background, and nothing is
-         * painted past it: a field's edge tint (FS-KSD6K §Requirements 16). So no aprons and no
-         * margin: past the edge they would only be erased.
+         * The ground fades out at the map's edge into the camera's pitch background, and nothing is
+         * painted past it: an interior world (FS-KSD6K §Requirements 16; FS-J08ZC §B R7). So no
+         * aprons, no margin and no running on: past the edge they would only be erased.
          */
         fadeEdge: true;
         aprons?: never;
         margin?: never;
+        runOn?: never;
       }
   );
 
@@ -267,8 +274,9 @@ export class GroundLayer {
     }
     this.lift(look);
     for (const { rt } of this.parts) rt?.clear();
-    const { fadeEdge, ...plan } = world;
-    this.draw(planGroundLayer({ ...plan, houses, look, seed }));
+    const { fadeEdge, runOn, ...plan } = world;
+    const beyond = runOn ? (world.margin ?? GROUND_MARGIN) : undefined;
+    this.draw(planGroundLayer({ ...plan, houses, look, seed, beyond }));
     // Phaser 4 buffers a render texture's drawing until render()
     for (const { rt } of this.parts) rt?.render();
     // the tiles are new: the walls' shadows go over them once more (FS-V8FT3 R22)

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FieldId } from "@/assets/types/client";
 import type { GateState } from "@/types/gameState";
+import { ROAD_RUN_ON } from "@/render/world/ground";
 import { gateKind, gateRoads, gateSign, type GateKind } from "./fieldGates";
 
 // FS-JMQ16 §H R33, R37; D2, D16: what a field's gate says on the ground.
@@ -58,6 +59,13 @@ describe("gateRoads (FS-X2F2H §Change: A sprawling Meadows R89; FS-KSD6K §Requ
     expect(Math.min(...paths.map((p) => p.x))).toBeLessThan(0);
     expect(Math.max(...paths.map((p) => p.x + p.width))).toBeGreaterThan(MEADOWS.width);
     expect(reaches(paths, { x: MEADOWS.width / 2, y: 1300 })).toBe(false);
+  });
+
+  it("should run each road on past its edge as far as it fades into the wild ground (FS-J08ZC §B R8)", () => {
+    const paths = gateRoads("gentle_meadows", [home, east], MEADOWS);
+
+    expect(reaches(paths, { x: -ROAD_RUN_ON, y: 1300 })).toBe(true);
+    expect(reaches(paths, { x: MEADOWS.width + ROAD_RUN_ON, y: 1300 })).toBe(true);
   });
 
   it("should lay the Road's south and north roads, each through its gate and over its own edge (FS-W7RM2 §B R7)", () => {

@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { WORLD_PX_PER_TILE } from "@/render/iso";
+import { WORLD_PX_PER_TILE, projectedBounds, screenToWorld } from "@/render/iso";
 import {
   EDGE_FADE,
   OUTDOOR_GROUND,
+  ROAD_RUN_ON,
   TOWER_GROUND,
+  WILD_DUSK,
+  pastEdge,
+  wildDusk,
   planDecals,
   planFloors,
   planGround,
@@ -25,6 +29,120 @@ describe("tileHash", () => {
         tileHash(i, i * 3, worldSeed("run")),
     );
     expect(differs).toBe(true);
+  });
+});
+
+describe("wildDusk: how dark the ground past an outdoor world's edge lies (FS-J08ZC §B R6)", () => {
+  it("should be none at the edge, ease up monotonically, and hold at its most from its depth on", () => {
+    expect(wildDusk(0)).toBe(0);
+    expect(wildDusk(-50)).toBe(0);
+    let last = 0;
+    for (let d = 10; d <= 2 * WILD_DUSK.over; d += 10) {
+      const shade = wildDusk(d);
+      expect(shade).toBeGreaterThanOrEqual(last);
+      expect(shade).toBeLessThanOrEqual(0.35);
+      last = shade;
+    }
+    expect(wildDusk(WILD_DUSK.over)).toBe(WILD_DUSK.most);
+    expect(wildDusk(5 * WILD_DUSK.over)).toBe(WILD_DUSK.most);
+    expect(WILD_DUSK).toEqual({ most: 0.35, over: 800 });
+  });
+
+  it("should measure a point's distance past the map as the largest of its four outward distances", () => {
+    expect(pastEdge({ x: 50, y: 50 }, 100, 100)).toBe(0);
+    expect(pastEdge({ x: -30, y: 50 }, 100, 100)).toBe(30);
+    expect(pastEdge({ x: 140, y: -70 }, 100, 100)).toBe(70);
+    expect(pastEdge({ x: 50, y: 160 }, 100, 100)).toBe(60);
+  });
+});
+
+describe("planGround running on past an outdoor world's edge (FS-J08ZC §B R5, R6, R8)", () => {
+  // each outdoor world's size and its camera's margin: the fields' 120, the hub's 64 (§A R4)
+  const OUTDOOR: [string, number, number, number][] = [
+    ["the hub", 2000, 2200, 64],
+    ["Gentle Meadows", 4000, 2600, 120],
+    ["the Forlorn Fen", 4000, 3200, 120],
+    ["the Wayfarers' Road", 6400, 4000, 120],
+    ["the Ashmar Sands", 6000, 4800, 120],
+    ["the Greywold Barrens", 5600, 4800, 120],
+  ];
+
+  it.each(OUTDOOR)("should lay ground under every px of %s's camera reach", (_, width, height, margin) => {
+    const tiles = planGround({ width, height, kind: "field", beyond: margin });
+    const laid = new Set(tiles.map((t) => `${Math.floor(t.at.x / T)},${Math.floor(t.at.y / T)}`));
+    const box = projectedBounds(width, height, margin);
+    const steps = 60;
+    for (let i = 0; i <= steps; i++)
+      for (let j = 0; j <= steps; j++) {
+        const w = screenToWorld(box.x + (box.width * i) / steps, box.y + (box.height * j) / steps);
+        expect(laid.has(`${Math.floor(w.x / T)},${Math.floor(w.y / T)}`), `${w.x},${w.y}`).toBe(true);
+      }
+  });
+
+  const W = 20 * T;
+  const H = 16 * T;
+
+  it("should lay the world's own ground past the edge, whole, darkening by wildDusk with distance", () => {
+    const tiles = planGround({ width: W, height: H, kind: "field", beyond: 120 });
+    const inside = tiles.filter((t) => pastEdge(t.at, W, H) === 0);
+    const outside = tiles.filter((t) => pastEdge(t.at, W, H) > 0);
+    expect(inside).toEqual(planGround({ width: W, height: H, kind: "field" }));
+    expect(outside.length).toBeGreaterThan(0);
+    for (const t of outside) {
+      expect(t.sheet).toBe("ground_grass");
+      expect(t.alpha).toBeUndefined();
+      const grey = t.shade! & 0xff;
+      expect(t.shade).toBe(grey * 0x010101);
+      expect(grey).toBe(Math.round(0xff * (1 - wildDusk(pastEdge(t.at, W, H)))));
+    }
+    // the tile hash carries on: the same frames the pattern gives at those tiles
+    expect(new Set(outside.map((t) => t.index)).size).toBeGreaterThan(1);
+  });
+
+  it("should darken a trodden world's own shade further, never turning it to litter", () => {
+    const trailShade = 0x808080;
+    const tiles = planGround({ width: W, height: H, kind: "field", trodden: true, trailShade, litterShade: 0x404040, beyond: 120 });
+    const outside = tiles.filter((t) => pastEdge(t.at, W, H) > 0);
+    const far = outside.reduce((a, t) => (pastEdge(t.at, W, H) > pastEdge(a.at, W, H) ? t : a));
+    expect(outside.every((t) => t.sheet === "ground_dirt")).toBe(true);
+    const grey = Math.round(0xff * (1 - wildDusk(pastEdge(far.at, W, H))));
+    expect(far.shade).toBe(Math.round((0x80 * grey) / 0xff) * 0x010101);
+  });
+
+  it("should run a road on past the edge, fading into the wild ground over ROAD_RUN_ON", () => {
+    // a road out over the west edge, ROAD_RUN_ON and more past it
+    const road = { x: -2 * ROAD_RUN_ON, y: 8 * T, width: 2 * ROAD_RUN_ON + 6 * T, height: T };
+    const tiles = planGround({ width: W, height: H, kind: "field", paths: [road], beyond: 120 });
+    const row = tiles.filter((t) => t.at.y === 8.5 * T && t.at.x < 0);
+    const dirt = row.filter((t) => t.sheet === "ground_dirt");
+    // every tile has its grass under it, and the road over it fading out
+    const grass = new Set(row.filter((t) => t.sheet === "ground_grass" && t.alpha === undefined).map((t) => t.at.x));
+    expect(dirt.length).toBeGreaterThan(0);
+    expect(dirt.every((t) => grass.has(t.at.x))).toBe(true);
+    expect(dirt.every((t) => t.alpha! > 0 && t.alpha! <= 1)).toBe(true);
+    const alphaAt = (x: number) => dirt.find((t) => t.at.x === x)?.alpha ?? 0;
+    expect(alphaAt(-0.5 * T)).toBeGreaterThan(alphaAt(-4.5 * T));
+    expect(dirt.every((t) => -t.at.x < ROAD_RUN_ON * 1.1)).toBe(true);
+  });
+
+  it("should fade the hub's aprons into the continued ground, not into the dark", () => {
+    const apron = { x: W, y: 2 * T, width: 6 * T, height: 4 * T, from: { x: W, y: 3.5 * T }, fade: 5 * T };
+    const tiles = planGround({
+      width: W,
+      height: H,
+      kind: "hub",
+      paths: [{ x: 16 * T, y: 3 * T, width: 10 * T, height: T }],
+      aprons: [apron],
+      beyond: 64,
+    });
+    const onApron = tiles.filter((t) => t.at.x > W && t.at.x < W + apron.width && t.at.y > apron.y && t.at.y < apron.y + apron.height);
+    // grass under the whole apron, whole; the path's dirt and its blend over it, fading out
+    const whole = onApron.filter((t) => t.alpha === undefined);
+    expect(whole.every((t) => t.sheet === "ground_grass")).toBe(true);
+    const faded = onApron.filter((t) => t.alpha !== undefined);
+    expect(faded.some((t) => t.sheet === "ground_dirt")).toBe(true);
+    expect(faded.every((t) => t.sheet !== "ground_grass")).toBe(true);
+    expect(faded.every((t) => t.at.x - W < apron.fade)).toBe(true);
   });
 });
 

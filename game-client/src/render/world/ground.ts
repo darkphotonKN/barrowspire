@@ -7,7 +7,16 @@
  */
 
 // by path, not the barrel: the barrel pulls in the Phaser drawing helpers, and this is pure maths
-import { WORLD_PX_PER_TILE, type Point, type Rect } from "@/render/iso/projection";
+import {
+  TILE_HEIGHT,
+  TILE_WIDTH,
+  WORLD_PX_PER_TILE,
+  projectedBounds,
+  screenToWorld,
+  worldToScreen,
+  type Point,
+  type Rect,
+} from "@/render/iso/projection";
 import type { House } from "./houses";
 import { TINT_IDENTITY } from "@/utils/theme";
 
@@ -22,7 +31,7 @@ export interface GroundPiece {
   index: number;
   /** World position of the tile's centre (or the decal's footprint). */
   at: Point;
-  /** 0..1, for ground fading out past the map's edge (an apron); absent, opaque. */
+  /** 0..1, for ground fading out past the map's edge (an apron, a road running on); absent, opaque. */
   alpha?: number;
   /** A multiply over this tile alone, 0xRRGGBB: a forest's darker litter. Absent, as baked. */
   shade?: number;
@@ -44,6 +53,38 @@ export function tileHash(tx: number, ty: number, seed: number): number {
   h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
   return (h ^ (h >>> 16)) >>> 0;
+}
+
+/**
+ * How dark an outdoor world's wild edge lies (FS-J08ZC §B R6): `most` of the way to black at the
+ * deepest, reached `over` world px past the map's edge. The one place both are tuned.
+ */
+export const WILD_DUSK = { most: 0.35, over: 800 } as const;
+
+/**
+ * How far a road or trail runs on past an outdoor world's edge, world px, fading into the wild
+ * ground as it goes (FS-J08ZC §B R8).
+ */
+export const ROAD_RUN_ON = 320;
+
+/** How far `p` lies outside `[0, width] × [0, height]`: the largest of its four outward distances. */
+export function pastEdge(p: Point, width: number, height: number): number {
+  return Math.max(0, -p.x, p.x - width, -p.y, p.y - height);
+}
+
+/**
+ * The shade over ground or a piece `d` world px past an outdoor world's edge, 0..`WILD_DUSK.most`
+ * (FS-J08ZC §B R6): none at the edge, easing (smoothstep) to its most at `WILD_DUSK.over`, then flat.
+ */
+export function wildDusk(d: number): number {
+  const t = Math.min(1, Math.max(0, d / WILD_DUSK.over));
+  return WILD_DUSK.most * t * t * (3 - 2 * t);
+}
+
+/** {@link wildDusk} as a multiply colour, 0xRRGGBB: the grey that darkens by that share. */
+export function wildDuskShade(d: number): number {
+  const v = Math.round(0xff * (1 - wildDusk(d)));
+  return (v << 16) | (v << 8) | v;
 }
 
 /** A multiply colour eased halfway back to none: each channel halfway to full. */
@@ -112,7 +153,8 @@ const centreOf = (tx: number, ty: number): Point => ({
 /**
  * Ground laid past the map's edge (FS-0XMCP R18), where nobody walks: tiles within a world rect
  * outside the map, fading out over `fade` world px from `from` (where the ground leaves the map,
- * on its edge) into the dark the camera shows there. Paths running through it carry on as dirt.
+ * on its edge) into the dark the camera shows there, or, where the ground runs on (FS-J08ZC §B R8),
+ * only its paths fading into that ground. Paths running through it carry on as dirt.
  */
 export interface Apron extends Rect {
   from: Point;
@@ -152,6 +194,13 @@ export interface GroundOptions {
    * and boardwalks (FS-T1V3G §C R20, R21). Absent, none.
    */
   overlay?: readonly GroundPiece[];
+  /**
+   * An outdoor world's ground runs on past its edge (FS-J08ZC §B R5): screen px past the projected
+   * map, the camera's margin, out to which every tile the camera can show is laid in the world's own
+   * ground, darkened by {@link wildDusk}, its roads running on and fading over {@link ROAD_RUN_ON}
+   * (R6, R8), its aprons fading into it. Absent, only the map and its aprons are laid.
+   */
+  beyond?: number;
 }
 
 /** How far a tile's own hash pushes its apron fade, either way: a ragged rim, not a line. */
@@ -160,10 +209,80 @@ const APRON_RAG = 0.1;
 const APRON_WHOLE = 0.3;
 /** Below this an apron tile is not laid at all. */
 const APRON_MIN_ALPHA = 0.06;
+/** How far a tile's own hash pushes a road's run-on fade past the edge, either way: a ragged end. */
+const RUN_ON_RAG = 0.1;
+
+/** The smoothstep of `t`, clamped to 0..1. */
+const ease = (t: number) => {
+  const c = Math.min(1, Math.max(0, t));
+  return c * c * (3 - 2 * c);
+};
+
+/** Each channel of two multiply colours multiplied together; `a` absent, `b` as it is. */
+function multiply(a: number | undefined, b: number): number {
+  if (a === undefined) return b;
+  const ch = (shift: number) => Math.round((((a >> shift) & 0xff) * ((b >> shift) & 0xff)) / 0xff) << shift;
+  return ch(16) | ch(8) | ch(0);
+}
+
+/**
+ * How much of an apron tile is laid, 0..1, by its distance across the apron's fade, its own hash
+ * roughening the rim: none past its fade, and undefined off the apron.
+ */
+function apronAlpha(apron: Apron, tx: number, ty: number, seed: number): number | undefined {
+  const c = centreOf(tx, ty);
+  if (!within(c, apron)) return undefined;
+  const away =
+    apron.along === "x"
+      ? Math.abs(c.y - apron.from.y)
+      : apron.along === "y"
+        ? Math.abs(c.x - apron.from.x)
+        : Math.hypot(c.x - apron.from.x, c.y - apron.from.y);
+  if (away >= apron.fade) return 0;
+  // whole near the edge, then easing out, each tile's hash roughening the rim
+  const rag = ((tileHash(tx, ty, seed + 5) & 0xff) / 0xff - 0.5) * 2 * APRON_RAG;
+  return 1 - ease((away / apron.fade - APRON_WHOLE) / (1 - APRON_WHOLE) + rag);
+}
+
+/**
+ * Every world tile past the map that the box `projectedBounds(width, height, margin)` shows any of,
+ * as [tx, ty]: the ground an outdoor world runs on over (FS-J08ZC §B R5). A tile whose diamond only
+ * overhangs the box is laid too, so its frame meets the box's edge.
+ */
+function reachTiles(cols: number, rows: number, margin: number): [number, number][] {
+  const box = projectedBounds(cols * T, rows * T, margin);
+  const grown = {
+    x: box.x - TILE_WIDTH,
+    y: box.y - TILE_HEIGHT,
+    width: box.width + 2 * TILE_WIDTH,
+    height: box.height + 2 * TILE_HEIGHT,
+  };
+  const corners = [
+    screenToWorld(grown.x, grown.y),
+    screenToWorld(grown.x + grown.width, grown.y),
+    screenToWorld(grown.x, grown.y + grown.height),
+    screenToWorld(grown.x + grown.width, grown.y + grown.height),
+  ];
+  const [tx0, tx1] = [Math.min(...corners.map((c) => c.x)), Math.max(...corners.map((c) => c.x))].map((v) => Math.floor(v / T));
+  const [ty0, ty1] = [Math.min(...corners.map((c) => c.y)), Math.max(...corners.map((c) => c.y))].map((v) => Math.floor(v / T));
+  const out: [number, number][] = [];
+  for (let tx = tx0; tx <= tx1; tx++)
+    for (let ty = ty0; ty <= ty1; ty++) {
+      if (tx >= 0 && ty >= 0 && tx < cols && ty < rows) continue;
+      const c = centreOf(tx, ty);
+      const s = worldToScreen(c.x, c.y);
+      if (s.x < grown.x || s.x > grown.x + grown.width || s.y < grown.y || s.y > grown.y + grown.height) continue;
+      out.push([tx, ty]);
+    }
+  return out;
+}
 
 /**
  * The outdoor ground over `[0, width] × [0, height]`, one tile per world tile. A run is barrow
- * dirt; the hub is grass with dirt paths, and grass bordering dirt takes the blend tile.
+ * dirt; the hub is grass with dirt paths, and grass bordering dirt takes the blend tile. With
+ * `beyond` (an outdoor world, FS-J08ZC §B R5, R6, R8) the world's own open ground runs on past the
+ * edge over the camera's reach, darkening by {@link wildDusk}; its roads run on over it, fading over
+ * {@link ROAD_RUN_ON}, and its aprons fade into it rather than into the dark.
  */
 export function planGround({
   width,
@@ -175,18 +294,25 @@ export function planGround({
   litter = [],
   litterShade,
   trailShade,
+  beyond,
 }: GroundOptions): GroundPiece[] {
   const seed = worldSeed(kind);
   const cols = Math.ceil(width / T);
   const rows = Math.ceil(height / T);
   // a run and a forest's trails are barrow dirt; the hub and an open field are grass
   const base: Material = kind === "run" || trodden ? "dirt" : "grass";
+  // past the edge only the paths reaching within a tile of it carry on
+  const outer = paths.filter(
+    (p) => p.x < T || p.y < T || p.x + p.width > (cols - 1) * T || p.y + p.height > (rows - 1) * T,
+  );
   const material = (tx: number, ty: number): Material => {
     const c = centreOf(tx, ty);
-    if (paths.some((p) => within(c, p))) return "dirt";
-    // a forest runs on past its edge under its trees: the border's litter meets no trail there
     const offMap = tx < 0 || ty < 0 || tx >= cols || ty >= rows;
-    return litter.some((r) => within(c, r)) || (trodden && offMap) ? "grass" : base;
+    if ((offMap ? outer : paths).some((p) => within(c, p))) return "dirt";
+    // running on, past the edge lies the world's own open ground: what covers the map stays on it.
+    // Not running on, a forest's litter meets no trail at the edge: only aprons are laid there
+    if (offMap) return beyond === undefined && trodden ? "grass" : base;
+    return litter.some((r) => within(c, r)) ? "grass" : base;
   };
 
   const tile = (tx: number, ty: number): GroundPiece => {
@@ -213,37 +339,47 @@ export function planGround({
   for (let tx = 0; tx < cols; tx++)
     for (let ty = 0; ty < rows; ty++) tiles.push(tile(tx, ty));
 
-  // aprons past the edge: each tile once, however the aprons overlap
-  const laid = new Set<string>();
-  for (const apron of aprons)
-    for (let tx = Math.floor(apron.x / T); tx * T < apron.x + apron.width; tx++)
-      for (let ty = Math.floor(apron.y / T); ty * T < apron.y + apron.height; ty++) {
-        if (tx >= 0 && ty >= 0 && tx < cols && ty < rows) continue;
-        const key = `${tx},${ty}`;
-        if (laid.has(key)) continue;
-        const c = centreOf(tx, ty);
-        if (!within(c, apron)) continue;
-        const away =
-          apron.along === "x"
-            ? Math.abs(c.y - apron.from.y)
-            : apron.along === "y"
-              ? Math.abs(c.x - apron.from.x)
-              : Math.hypot(c.x - apron.from.x, c.y - apron.from.y);
-        if (away >= apron.fade) continue;
-        // whole near the edge, then easing out, each tile's hash roughening the rim
-        const rag = ((tileHash(tx, ty, seed + 5) & 0xff) / 0xff - 0.5) * 2 * APRON_RAG;
-        const t = Math.min(1, Math.max(0, (away / apron.fade - APRON_WHOLE) / (1 - APRON_WHOLE) + rag));
-        const alpha = 1 - t * t * (3 - 2 * t);
-        if (alpha < APRON_MIN_ALPHA) continue;
-        laid.add(key);
-        tiles.push({ ...tile(tx, ty), alpha });
-      }
+  if (beyond === undefined) {
+    // aprons past the edge: each tile once, however the aprons overlap
+    const laid = new Set<string>();
+    for (const apron of aprons)
+      for (let tx = Math.floor(apron.x / T); tx * T < apron.x + apron.width; tx++)
+        for (let ty = Math.floor(apron.y / T); ty * T < apron.y + apron.height; ty++) {
+          if (tx >= 0 && ty >= 0 && tx < cols && ty < rows) continue;
+          const key = `${tx},${ty}`;
+          if (laid.has(key)) continue;
+          const alpha = apronAlpha(apron, tx, ty, seed);
+          if (alpha === undefined || alpha < APRON_MIN_ALPHA) continue;
+          laid.add(key);
+          tiles.push({ ...tile(tx, ty), alpha });
+        }
+    return tiles;
+  }
+
+  // the ground runs on: the open ground whole under every tile the camera can show, darkening
+  // with distance; a road, its blend or an apron's ground over it where they differ, fading out
+  for (const [tx, ty] of reachTiles(cols, rows, beyond)) {
+    const at = centreOf(tx, ty);
+    const dusk = wildDuskShade(pastEdge(at, cols * T, rows * T));
+    const open: GroundPiece = { sheet: `ground_${base}`, animation: "variants", index: tileHash(tx, ty, seed), at };
+    const openShade = trodden && base === "dirt" ? trailShade : undefined;
+    tiles.push({ ...open, shade: multiply(openShade, dusk) });
+    const own = tile(tx, ty);
+    if (own.sheet === open.sheet && own.animation === open.animation) continue;
+    const onApron = aprons
+      .map((apron) => apronAlpha(apron, tx, ty, seed))
+      .find((alpha) => alpha !== undefined);
+    const rag = ((tileHash(tx, ty, seed + 6) & 0xff) / 0xff - 0.5) * 2 * RUN_ON_RAG;
+    const alpha = onApron ?? 1 - ease(pastEdge(at, cols * T, rows * T) / ROAD_RUN_ON + rag);
+    if (alpha < APRON_MIN_ALPHA) continue;
+    tiles.push({ ...own, alpha, shade: multiply(own.shade, dusk) });
+  }
   return tiles;
 }
 
 /**
- * How deep a field's ground fades into its edge tint, world px: the outermost tile (FS-KSD6K
- * §Requirements 16).
+ * How deep an interior field's ground fades into the pitch past its edge, world px: the outermost
+ * tile (FS-KSD6K §Requirements 16; FS-J08ZC §B R7).
  */
 export const EDGE_FADE = T;
 /**
@@ -258,8 +394,8 @@ export interface FadeBand extends Rect {
 }
 
 /**
- * Where a field's painted ground is erased so it fades into the edge tint the camera shows past
- * the map (FS-KSD6K §Requirements 16): bands along every edge, taking more of the ground the
+ * Where an interior field's painted ground is erased so it fades into the pitch the camera shows
+ * past the map (FS-KSD6K §Requirements 16; FS-J08ZC §B R7): bands along every edge, taking more of the ground the
  * nearer the edge over `EDGE_FADE`, and everything past the edge out to `reach`, so any road or
  * tile overhanging the edge goes with the ground. Where bands overlap (a corner) their erasures
  * compound, so a corner fades at least as much as either edge.

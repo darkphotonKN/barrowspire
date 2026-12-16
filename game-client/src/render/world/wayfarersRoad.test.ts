@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Point, Rect } from "@/render/iso/projection";
-import { planGround } from "./ground";
+import { ROAD_RUN_ON, planGround } from "./ground";
 import type { KeepOut } from "./fieldDressing";
 import {
   ROAD_HALF,
@@ -66,6 +66,13 @@ describe("planRoadPaths (FS-W7RM2 §F R25)", () => {
         y: Math.min(Math.max(end.y, 20), H - 20),
       };
       expect(tileAt(edgeTile).sheet, `${end.x},${end.y}`).toBe("ground_dirt");
+    }
+  });
+
+  it("should run each road ending on the map's edge on past it, in its own direction, as far as it fades (FS-J08ZC §B R8)", () => {
+    for (const end of roadEdgeEnds(WAYFARERS_ROADS)) {
+      const out = end.x <= 0 ? { x: -1, y: 0 } : end.x >= W ? { x: 1, y: 0 } : end.y <= 0 ? { x: 0, y: -1 } : { x: 0, y: 1 };
+      expect(dirt({ x: end.x + out.x * ROAD_RUN_ON, y: end.y + out.y * ROAD_RUN_ON }), `${end.x},${end.y}`).toBe(true);
     }
   });
 });

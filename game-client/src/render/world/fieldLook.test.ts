@@ -13,6 +13,7 @@ import {
   WAYFARERS_LOOK,
   TOMB_LOOKS,
   doorsInLandmarks,
+  fieldGroundEdge,
   fieldLook,
   isInteriorField,
 } from "./fieldLook";
@@ -40,12 +41,19 @@ describe("fieldLook (FS-X2F2H §Requirements 54)", () => {
   });
 });
 
-describe("the edge tint past a field's map (FS-KSD6K §Requirements 13-15)", () => {
-  it("should give every field a flat tint beyond its edge, and no horizon", () => {
-    for (const look of Object.values(FIELD_LOOKS)) {
-      expect(look!.beyond).toBeTypeOf("number");
+describe("past a field's map: no tint, no horizon (FS-KSD6K §Requirements 13; FS-J08ZC §B R5, R7)", () => {
+  it("should give no field a tint beyond its edge, nor a horizon", () => {
+    for (const look of [...Object.values(FIELD_LOOKS), INTERIOR_WORLD_LOOK]) {
+      expect("beyond" in look!).toBe(false);
       expect("horizon" in look!).toBe(false);
     }
+  });
+
+  it("should run an outdoor field's ground on over the camera's reach, and fade an interior's into pitch", () => {
+    const outdoor = ["gentle_meadows", "forlorn_fen", "wayfarers_road", "ashmar_sands", "greywold_barrens", "somewhere_new"];
+    for (const id of outdoor) expect(fieldGroundEdge(id, 120), id).toEqual({ runOn: true, margin: 120 });
+    for (const id of Object.keys(FIELD_LOOKS).filter(isInteriorField))
+      expect(fieldGroundEdge(id, 120), id).toEqual({ fadeEdge: true });
   });
 });
 

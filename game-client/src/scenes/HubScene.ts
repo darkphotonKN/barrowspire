@@ -906,8 +906,9 @@ export class HubScene extends Phaser.Scene {
     // hostile here, so no strike-mark.
     ensurePointerLook(this, this.art)?.base("hand");
 
-    // Baked ground with dirt paths when the manifest has it (FS-2325V §C.1), running on past
-    // the edge at the gates and fading into the dark there (FS-0XMCP R18).
+    // Baked ground with dirt paths when the manifest has it (FS-2325V §C.1), running on past every
+    // edge over the camera's reach, darkening, the gates' aprons fading into it (FS-0XMCP R18;
+    // FS-J08ZC §B R5, R8).
     this.groundLayer = GroundLayer.available(this.art, "hub")
       ? new GroundLayer(this, this.art, {
           width: HUB_SIZE.width,
@@ -915,6 +916,8 @@ export class HubScene extends Phaser.Scene {
           kind: "hub",
           paths: PATHS.map(([x, y, width, height]) => ({ x, y, width, height })),
           aprons: HUB_APRONS,
+          runOn: true,
+          margin: CAMERA_MARGIN,
           look: this.townGround(),
         })
       : undefined;

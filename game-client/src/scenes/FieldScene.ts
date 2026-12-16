@@ -38,6 +38,7 @@ import {
   addWalls,
   castlePassage,
   doorsInLandmarks,
+  fieldGroundEdge,
   fieldLook,
   forestStatics,
   castleBase,
@@ -530,9 +531,9 @@ export class FieldScene extends Phaser.Scene {
     this.art = registerArt(this, groups);
     this.looks = new SpecLooks(this.art, onDemandArt(this, this.art), containedBodies(this.views), groups);
     this.auras = new Auras(this, this.art, { reducedMotion: prefersReducedMotion() });
-    // past the map's edge, the field's flat edge tint and nothing else; the ground, laid with the
-    // first state, road and all, fades into it (FS-KSD6K §Requirements 14, 16)
-    camera.setBackgroundColor(this.look.beyond);
+    // past the map's edge, pitch: an outdoor field's ground runs on over it, and it shows only where
+    // something failed to draw; an interior's ground fades into it (FS-J08ZC §B R5, R7)
+    camera.setBackgroundColor(BARROW_HEX.pitch);
     this.mountGameplaySounds();
     this.bindInput();
 
@@ -1520,8 +1521,10 @@ export class FieldScene extends Phaser.Scene {
 
   /**
    * The field's ground in its look (§Requirements 54), with each road (home, or on to another field)
-   * running from inside its gate to the map's edge, all of it fading into the edge tint there (FS-KSD6K
-   * §Requirements 16): laid once, with the first state, which carries the gate. A field of stands
+   * running from inside its gate over the map's edge: an outdoor field's ground runs on past it over
+   * the camera's reach, darkening, its roads fading into it; an interior's fades into the pitch there
+   * (FS-J08ZC §B R5–R8; FS-KSD6K §Requirements 16): laid once, with the first state, which carries
+   * the gate. A field of stands
    * (the Fen) waits for its walls, its stands' litter laid under them (FS-3QHQZ §Requirements 25),
    * and its bog water and boardwalks over its mud (FS-T1V3G §C R20, R21). The Barrens waits for its
    * walls too, for its castle's dirt ring, and lays its grass in its ash and broken paving along its
@@ -1536,9 +1539,7 @@ export class FieldScene extends Phaser.Scene {
       const seed = worldSeed("field");
       // a hut's walls are no stand: no litter under them (FS-6J5F3 §C R21); nor a fen's water or ruin
       const keepOuts = splitBuildings(walls).keepOuts.map(keepOutOfWall);
-      // the map's ground, road and all, fades out at its own edge into the edge tint; nothing,
-      // not even the road, runs on past it (FS-KSD6K §Requirements 16)
-      // and a field with a road golden lays its roads from it (FS-W7RM2 §F R25)
+      // a field with a road golden lays its roads from it (FS-W7RM2 §F R25)
       const roads = this.look.roads;
       // the Barrens' roads and castle ring, and its grass clear of them (FS-94CK3 §J R50, R51)
       const barrens = this.look.barrens && planBarrensGround(this.look.barrens, splitCastle(keepOuts).castle, this.size, seed);
@@ -1566,7 +1567,8 @@ export class FieldScene extends Phaser.Scene {
         // a fen's bog water and boardwalks (FS-T1V3G §C R20, R21); the Barrens' broken paving (FS-94CK3 §J R51);
         // a castle floor's rooms (FS-94CK3 §J R54)
         ...(overlay ? { overlay } : {}),
-        fadeEdge: true,
+        // outdoors the ground runs on over the camera's reach; indoors it fades into pitch (FS-J08ZC §B R5, R7)
+        ...fieldGroundEdge(this.field, CAMERA_MARGIN),
       });
       return;
     }

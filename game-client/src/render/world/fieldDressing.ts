@@ -19,7 +19,7 @@ import {
   type Point,
   type Rect,
 } from "@/render/iso/projection";
-import { tileHash, type GroundPiece } from "./ground";
+import { ROAD_RUN_ON, tileHash, type GroundPiece } from "./ground";
 
 /**
  * The baked sheets a field dresses its keep-outs with, chosen between by hash. A larger keep-out
@@ -584,11 +584,12 @@ const T = WORLD_PX_PER_TILE;
 /** Half the road's width, world px: one tile of dirt, edged by the grass-to-dirt blend. */
 export const ROAD_HALF_WIDTH = T / 2;
 /**
- * How far the road runs on into the field past the gate, and over the edge out of it, so the edge
- * row reads as dirt, never a blend; nothing past the edge is drawn.
+ * How far the road runs on into the field past the gate, and over the edge out of it: in an outdoor
+ * world on into the wild ground as far as it fades there (FS-J08ZC §B R8), and an interior's edge
+ * row reads as dirt, never a blend, the ground's fade taking the rest.
  */
 const ROAD_IN = 160;
-const ROAD_OUT = 4 * T;
+const ROAD_OUT = ROAD_RUN_ON;
 /** Where the signpost stands from the gate: further in, and to one side of the road. */
 const SIGNPOST_IN = 90;
 const SIGNPOST_ASIDE = 60;
@@ -619,8 +620,8 @@ export interface RoadHome {
 
 /**
  * The road from the field's entrance gate back toward the hub: dirt from inside the gate, through
- * it, to the edge the gate stands on. There the ground, road and all, fades into the edge tint,
- * and nothing is drawn past the edge (FS-KSD6K §Requirements 16). The signpost stands beside the
+ * it, over the edge the gate stands on and on past it, fading into the wild ground there in an
+ * outdoor world (FS-J08ZC §B R8). The signpost stands beside the
  * road inside the gate's reach, mirroring the hub's own signpost at the field's gate. Without the
  * field's size the gate is taken to stand on the west edge, as the Meadows' does.
  */
