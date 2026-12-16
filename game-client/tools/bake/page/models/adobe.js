@@ -13,7 +13,7 @@
 
 import { fbm, smoothstep, vnoise } from "../noise.js";
 import { mix, shade } from "../palette.js";
-import { materials, pixelTexture, textured } from "../materials.js";
+import { pixelTexture, textured } from "../materials.js";
 import { SAND, SANDSTONE } from "./desert.js";
 
 // ── Palette (BARROW blends only) ─────────────────────────────────────────────────────
@@ -73,12 +73,10 @@ function thatchTexture(seed) {
 let ADOBE = null;
 
 /**
- * The skin's own materials, built once per bake (seeded, so a re-bake paints alike). The shared set
- * (`materials`) first: where two surfaces meet at one depth the renderer breaks the tie by material
- * id, so a bake of `adobe` alone and one of the whole catalogue must make them in one order.
+ * The skin's own materials, built once per bake (seeded, so a re-bake paints alike). The builders
+ * make the shared set before them (architecture.js `skinMats`).
  */
 function adobeMaterials() {
-  materials();
   if (ADOBE) return ADOBE;
   const thatch = textured(thatchTexture(7411), { rough: 1, bump: 1.1 });
   ADOBE = {
@@ -90,6 +88,7 @@ function adobeMaterials() {
     // the ridge: a bundle of thatch bound along its top with palm
     ridge: thatch,
     ridgeCap: textured(palmTexture(7407), { rough: 0.95 }),
+    // a slope's cover (architecture.js `roofSlope`)
     roof: thatch,
   };
   return ADOBE;
@@ -112,6 +111,3 @@ export const ADOBE_SKIN = {
   moss: SAND,
   mats: adobeMaterials,
 };
-
-/** The thatch a slope is covered with (architecture.js `roofSlope`'s `material`). */
-export const adobeThatch = () => adobeMaterials().roof;

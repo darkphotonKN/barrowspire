@@ -164,7 +164,7 @@ import { bleachedBones, dune, duneRipple, halfBuriedStatue, mastaba, obelisk, ou
 import { wildCrag, wildHill, wildMountain } from "./models/wilds.js";
 // FS-R1SG7 §J R41 (I-R1SG7-1): Ain Veshan's props
 import { FLOW, dovecote as veshanDovecote, dryShaft, fountain as veshanFountain, shrine as veshanShrine } from "./models/veshan.js";
-import { ADOBE_SKIN, adobeThatch } from "./models/adobe.js";
+import { ADOBE_SKIN } from "./models/adobe.js";
 import { SARCOPHAGUS_OPENING, burialUrn, canopicJars, glyphSlab, goldHeap, sarcophagus, tombPost, tombRubble, tombWall } from "./models/tomb.js";
 import { CAST } from "./characters/cast.js";
 import { FOLK, MERCHANT } from "./characters/folk.js";
@@ -1650,7 +1650,7 @@ function adobeSheets() {
   }
   // the thatch: laid on the walls, which carry their own shading, so no ground shadow
   sheets.push(
-    sheet("roof_slope", "architecture.js", "roofSlope", Object.fromEntries(["s", "e", "n", "w"].map((f) => [f, still(() => roofSlope(f, adobeThatch()))])), { shadow: false }),
+    sheet("roof_slope", "architecture.js", "roofSlope", Object.fromEntries(["s", "e", "n", "w"].map((f) => [f, still(() => roofSlope(f, S))])), { shadow: false }),
     sheet("roof_ridge", "architecture.js", "roofRidge", Object.fromEntries(["x", "y"].map((a) => [a, still(() => roofRidge(a, S))])), { shadow: false }),
     ...[
       ["x", ["s", "n"]],

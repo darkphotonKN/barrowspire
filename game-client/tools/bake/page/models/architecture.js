@@ -29,9 +29,7 @@ export const WINDOW_GLASS = [0, 2.15, THICK / 2];
  * the same pieces (ADR-0117: a re-tint, not a new model), as models/adobe.js does. Its colours paint
  * the faces; `mats()` gives the materials of the edges and parts: `cap` (a wall's coping and edges),
  * `beam` (raking timbers, drip hoods), `post` (a corner post), `ridge` and `ridgeCap` (the ridge),
- * `roof` (a slope's cover: absent, the town's shingles). A skin's `mats()` makes the shared set
- * (`materials()`) before any of its own, so a bake of its group alone makes them in the whole
- * catalogue's order.
+ * `roof` (a slope's cover: absent, the town's shingles). The builders take them through `skinMats`.
  */
 export const TIMBER_SKIN = {
   plasterA: mix("slateLight", "vellumFaint", 0.35),
@@ -53,6 +51,17 @@ export const TIMBER_SKIN = {
     return { cap: M.cap, beam: M.beam, post: M.beam, ridge: M.beam, ridgeCap: M.cap };
   },
 };
+
+/**
+ * `skin`'s materials, the shared set (`materials()`) made before any of the skin's own, whatever its
+ * `mats()` does: where two surfaces meet at one depth the renderer breaks the tie by material id, so
+ * a bake of one group alone must make them in the whole catalogue's order. Every builder that takes
+ * a skin reads it through here.
+ */
+export function skinMats(skin) {
+  materials();
+  return skin.mats();
+}
 
 const GLASS = "amber";
 const GLASS_EMISSIVE = "amberBright";
@@ -214,7 +223,7 @@ function wallTexture(H, variant, seed, skin) {
  */
 export function wallPiece(H, variant, axis, seed, skin = TIMBER_SKIN) {
   const M = materials();
-  const S = skin.mats();
+  const S = skinMats(skin);
   const t = wallTexture(H, variant, seed, skin);
   const face = new THREE.MeshStandardMaterial({
     map: t.map,
@@ -246,7 +255,7 @@ export function wallPiece(H, variant, axis, seed, skin = TIMBER_SKIN) {
 
 /** A corner post: the square oak upright where two wall runs meet, in `skin`'s post material. */
 export function post(H, skin = TIMBER_SKIN) {
-  const S = skin.mats();
+  const S = skinMats(skin);
   const g = new THREE.Group();
   g.add(part(new THREE.BoxGeometry(POST_FOOT, H + 0.12, POST_FOOT), S.post, { y: (H + 0.12) / 2 }));
   g.add(part(new THREE.BoxGeometry(0.3, 0.08, 0.3), S.cap, { y: H + 0.16 }));
@@ -282,10 +291,12 @@ function shingleMaterial() {
 const FACING_YAW = { s: 0, e: Math.PI / 2, n: Math.PI, w: -Math.PI / 2 };
 
 /**
- * One tile of roof slope, descending toward `facing`. `material` covers it: the town's shingles,
- * or another roof set's own (models/chapelBuilding.js, the chapel's slate), on the same slab.
+ * One tile of roof slope, descending toward `facing`, covered in `skin`'s `roof` (a skin with none,
+ * the town's, in the town's shingles). It reads only `mats().roof`, so another roof set can lay its
+ * own cover on the same slab (models/chapelBuilding.js, the chapel's slate).
  */
-export function roofSlope(facing, material = shingleMaterial()) {
+export function roofSlope(facing, skin = TIMBER_SKIN) {
+  const material = skinMats(skin).roof ?? shingleMaterial();
   const pitch = Math.atan2(ROOF_RISE, 1);
   const len = Math.hypot(1, ROOF_RISE) + 0.04;
   const g = new THREE.Group();
@@ -302,7 +313,7 @@ export function roofSlope(facing, material = shingleMaterial()) {
 
 /** Ridge cap along the named world axis, sitting on the top of the highest slope row, in `skin`'s. */
 export function roofRidge(axis, skin = TIMBER_SKIN) {
-  const S = skin.mats();
+  const S = skinMats(skin);
   const g = new THREE.Group();
   g.add(part(new THREE.BoxGeometry(LENGTH, 0.14, 0.26), S.ridge, { y: 0.07 }));
   g.add(part(new THREE.BoxGeometry(LENGTH, 0.06, 0.34), S.ridgeCap, { y: 0.16 }));

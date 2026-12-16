@@ -24,7 +24,7 @@ import { fbm, rng, smoothstep, vnoise } from "../noise.js";
 import { cssRgb, grey, mix, shade } from "../palette.js";
 import { canvasTexture, materials, mkCanvas, pixelTexture } from "../materials.js";
 import { part } from "./util.js";
-import { ROOF_RISE, TIMBER_SKIN, wallPiece, WALL_BACK } from "./architecture.js";
+import { ROOF_RISE, skinMats, TIMBER_SKIN, wallPiece, WALL_BACK } from "./architecture.js";
 import { DOOR_GAP } from "./interactables.js";
 import { WALL_FOOT } from "../shadow.js";
 import { masonry, PX, roughBox, stoneMat, towerMaterials } from "./tower.js";
@@ -212,7 +212,7 @@ const SHUTTER = { x: 0.234, y0: 1.55, y1: 2.75 };
  */
 export function timberExterior(variant, axis, seed, skin = TIMBER_SKIN) {
   const M = materials();
-  const S = skin.mats();
+  const S = skinMats(skin);
   const H = WALL_BACK;
   const W = 128;
   const Hp = Math.round(128 * H);
@@ -334,7 +334,7 @@ export function gableSlab(axis, half, thick, face, edge) {
  * dresses it (architecture.js TIMBER_SKIN, the town's).
  */
 export function timberGable(axis, half, skin = TIMBER_SKIN) {
-  const S = skin.mats();
+  const S = skinMats(skin);
   const L = LENGTH;
   const { highAt, topAt, height } = gableRake(axis, half);
   const W = 128;
@@ -462,7 +462,7 @@ export function doorHead(type, axis, skin = TIMBER_SKIN) {
   const h = H - LINTEL_TOP;
   const g = new THREE.Group();
   if (type === "timber") {
-    const S = skin.mats();
+    const S = skinMats(skin);
     const W = Math.round(128 * GAP_W);
     const Hp = Math.round(128 * h);
     // the wall plate along the top, a king stud over the door and a stud at each quarter, half a
