@@ -326,7 +326,8 @@ export const BARRENS_LOOK = {
  * tinted vellum a little toward amber-bright and lifted all the way, so it reads brighter than the
  * Meadows' grass; a hot daylight warmer and lighter than the Meadows' sun; no roads (§A R3). Its
  * keep-outs by kind: a half-buried statue, an obelisk, a stele, a mastaba and a palm as their desert-kit
- * props (the tall ones fade over a player), the oasis as still water with reeds at its edge, and an
+ * props (the tall ones fade over a player), the cleft's cliffs as a run of the wild edge's sandstone
+ * cliff (FS-R1SG7 §H R35), the oasis as still water with reeds at its edge, and an
  * outcrop, no kind, or a kind it does not know as sandstone outcrops (the baked rock re-tinted,
  * I-RSRDG-12). The golden's dunes and ripples lie flat under every body, its bones, scrub and reeds
  * stand low. A pale warm heat shimmer drifts quick and faint over it. The markers wear the field
@@ -364,6 +365,9 @@ export const SANDS_LOOK = {
       stele: { sheet: "desert_stele", tall: false },
       mastaba: { sheet: "desert_mastaba", tall: true },
       palm: { sheet: "desert_palm", tall: true },
+      // the cleft's flanks and back, a sandstone face joining along each (FS-R1SG7 §H R35): the baked
+      // wild_cliff, a length every span (two tile edges, the bake's), sandstone outcrops until it is baked
+      cliff: { sheet: "wild_cliff", tall: true, standIn: { sheet: "desert_outcrop" }, run: { pitch: 80 } },
     },
   },
   goldenDressing: {

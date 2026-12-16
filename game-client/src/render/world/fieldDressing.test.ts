@@ -262,6 +262,40 @@ describe("planKeepOutDressing: the Sands' keep-outs by kind (FS-RSRDG §E R32)",
   });
 });
 
+describe("planKeepOutDressing: the Sands' cleft cliffs (FS-R1SG7 §H R35)", () => {
+  /** `StampCleft` laid on the cleft gate (5240, 4140): two flanks running north to south and a back. */
+  const WEST_FLANK: KeepOut = { x: 4940, y: 3940, width: 200, height: 360, dressing: "cliff" };
+  const EAST_FLANK: KeepOut = { x: 5340, y: 3940, width: 200, height: 360, dressing: "cliff" };
+  const BACK: KeepOut = { x: 5140, y: 4240, width: 200, height: 60, dressing: "cliff" };
+  const look = SANDS_LOOK.dressing;
+  const baked = (sheet: string) => sheet === "wild_cliff";
+
+  it("should lay each cliff as a joining run of wild_cliff along its long side, standing tall, its face by that axis", () => {
+    for (const [rect, axis] of [[WEST_FLANK, "y"], [EAST_FLANK, "y"], [BACK, "x"]] as const) {
+      const pieces = planKeepOutDressing([rect], look, SEED, { baked, still: false });
+      const long = axis === "x" ? rect.width : rect.height;
+      // a length every 80 world px at most, so the run never breaks between its pieces
+      expect(pieces.length).toBeGreaterThanOrEqual(long / 80);
+      expect(pieces.every((p) => p.sheet === "wild_cliff" && p.animation === axis && p.tall && inside(p.at, rect))).toBe(true);
+      const along = pieces.map((p) => (axis === "x" ? p.at.x : p.at.y)).sort((a, b) => a - b);
+      for (let i = 1; i < along.length; i++) expect(along[i] - along[i - 1]).toBeLessThanOrEqual(80);
+      expect(new Set(pieces.map((p) => (axis === "x" ? p.at.y : p.at.x))).size).toBe(1);
+    }
+  });
+
+  it("should vary the run's lengths among the bake's joining variants, the same on every client", () => {
+    const run = () => planKeepOutDressing([WEST_FLANK, EAST_FLANK, BACK], look, SEED, { baked, still: false });
+    expect(new Set(run().map((p) => p.index % 3)).size).toBeGreaterThan(1);
+    expect(run()).toEqual(run());
+  });
+
+  it("should stand desert_outcrop along the run in its place until wild_cliff is baked", () => {
+    const pieces = planKeepOutDressing([WEST_FLANK, BACK], look, SEED, { baked: () => false, still: false });
+    expect(pieces.length).toBeGreaterThanOrEqual(5 + 3);
+    expect(pieces.every((p) => p.sheet === "desert_outcrop" && p.animation === undefined && p.tall)).toBe(true);
+  });
+});
+
 describe("planKeepOutDressing: Ain Veshan's keep-outs by kind (FS-R1SG7 §G R26)", () => {
   /** One of each of the town's kinds, as `ain_veshan_map.go` lays them: a fixture only. */
   const FOUNTAIN: KeepOut = { x: 1500, y: 1100, width: 200, height: 200, dressing: "fountain" };

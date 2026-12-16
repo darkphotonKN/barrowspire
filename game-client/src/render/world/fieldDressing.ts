@@ -91,6 +91,12 @@ export interface PropLook {
   loop?: string;
   /** What it draws as until `sheet` is baked: another sheet, or the keep-out dressed as another kind. */
   standIn?: { sheet: string } | { kind: string };
+  /**
+   * Laid as a run along the keep-out's long side rather than one on its middle (the Sands' cleft
+   * cliffs, FS-R1SG7 §H R35): a length at most every `pitch` world px, each the sheet's animation
+   * named for that axis (`x` along world x, `y` along world y), its joining variant by hash.
+   */
+  run?: { pitch: number };
 }
 
 /**
@@ -542,10 +548,31 @@ function propPiece(prop: PropLook, at: Point, art: PropArt): FieldPiece {
 }
 
 /**
+ * A kind's prop laid as a run (R35): lengths spread evenly along the keep-out's long side on its
+ * centre line, none further apart than the run's pitch, so the run never breaks; each the animation
+ * for that axis and a variant by hash once baked, its stand-in sheet in the same places until then.
+ */
+function propRun(rect: Rect, prop: PropLook, pitch: number, art: PropArt, seed: number): FieldPiece[] {
+  const axis = rect.width >= rect.height ? "x" : "y";
+  const long = axis === "x" ? rect.width : rect.height;
+  const count = Math.max(1, Math.ceil(long / pitch));
+  const baked = art.baked(prop.sheet);
+  const sheet = !baked && prop.standIn && "sheet" in prop.standIn ? prop.standIn.sheet : prop.sheet;
+  return Array.from({ length: count }, (_, i) => {
+    const d = ((i + 0.5) * long) / count;
+    const at = axis === "x" ? { x: rect.x + d, y: rect.y + rect.height / 2 } : { x: rect.x + rect.width / 2, y: rect.y + d };
+    const h = tileHash(Math.round(at.x), Math.round(at.y), seed + 19);
+    const piece: FieldPiece = { sheet, index: h >>> 4, at, tall: prop.tall };
+    return baked ? { ...piece, animation: axis } : piece;
+  });
+}
+
+/**
  * The dressing on each keep-out, by its kind first (R74): still water, a hedgerow, a wolf den, a
  * crumbled wall, a camp's fire or tent (FS-W7RM2 §F R28), or the one prop the look stands on its kind
- * (a watchtower, a statue, a cairn; FS-94CK3 §J R52), where the keep-out names one and the field's
- * look dresses it, drawn as `art` has it baked ({@link propPiece}). Otherwise by size: a small one is a rock outcrop of one to three stones; a larger
+ * (a watchtower, a statue, a cairn; FS-94CK3 §J R52) or lays along it (the Sands' cliffs, FS-R1SG7 §H
+ * R35), where the keep-out names one and the field's look dresses it, drawn as `art` has it baked
+ * ({@link propPiece}, {@link propRun}). Otherwise by size: a small one is a rock outcrop of one to three stones; a larger
  * one is a grove of two to four trees (or as many low pieces, which never fade over a player) with a
  * bush at its foot. Every piece's foot lies inside its keep-out, so nothing stands on ground the
  * server lets anyone walk, save a camp's bedroll and crates, which lie low round its fire.
@@ -581,7 +608,7 @@ export function planKeepOutDressing(
     }
     const prop = propOf(look, rect.dressing);
     if (prop) {
-      pieces.push(propPiece(prop, middle(rect), art));
+      pieces.push(...(prop.run ? propRun(rect, prop, prop.run.pitch, art, seed) : [propPiece(prop, middle(rect), art)]));
       continue;
     }
     const area = rect.width * rect.height;

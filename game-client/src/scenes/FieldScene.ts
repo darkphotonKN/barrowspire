@@ -146,7 +146,7 @@ import type { Rect } from "@/ui/partyPanelLayout";
 import { FALLEN_LINE, FallenCountdown, fallenFrame, isFallen } from "./fieldFallen";
 import { fieldRefusalCopy } from "./fieldRefusals";
 import { gateAt, gateEdges } from "./hubGates";
-import { gateKind, gateRoads, gateSign, type GateKind } from "./fieldGates";
+import { drawnGates, gateKind, gateRoads, gateSign, type GateKind } from "./fieldGates";
 import { afterFrameSetUp, boundCamera, followWith, relayoutOn, viewRect, viewport, zoomWorldView } from "@/render/viewport";
 import { usePartyStore } from "@/stores/partyStore";
 import { useGameStore } from "@/stores/gameStore";
@@ -2114,12 +2114,13 @@ export class FieldScene extends Phaser.Scene {
   /**
    * The field's gates, drawn once with the first state that carries them (§Requirements 54; FS-JMQ16
    * §H R33), each as its two ends make it (`gateKind`): a road, home or on to another outdoor field,
-   * or a door or stairs into and between interiors.
+   * or a door or stairs into and between interiors. A hidden gate draws nothing at all (FS-R1SG7 §H
+   * R38), though walking into it crosses as into any.
    */
   private drawGates(gates: readonly GateState[]): void {
     if (this.gatesDrawn || gates.length === 0) return;
     this.gatesDrawn = true;
-    for (const gate of gates) {
+    for (const gate of drawnGates(this.field, gates)) {
       const kind = gateKind(this.field, gate.destination);
       if (kind === "road") {
         this.drawGate(gate, gateSign(this.field, gate));

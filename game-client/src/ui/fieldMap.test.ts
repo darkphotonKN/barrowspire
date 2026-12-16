@@ -73,6 +73,17 @@ describe("fieldMap (FS-P0HSP §B, §C.16, §D)", () => {
     expect(fieldMap(chart, field, FOREST_SIZE).marks).toEqual([{ kind: "teleport", at: FOREST_GATE }]);
   });
 
+  it("should open no edge gap for the Sands' cleft gate, well inside the map (FS-R1SG7 §H R38)", () => {
+    const SANDS = { width: 6000, height: 4800 };
+    const cleft = { entity_id: "cleft", destination: "ain_veshan" as const, position: { x: 5240, y: 4140 }, range: 80 };
+    const chart = new FieldChart(SANDS);
+    for (let x = 4400; x <= SANDS.width; x += 200) chart.chartAround({ x, y: SANDS.height - 40 });
+    for (let y = 3400; y <= SANDS.height; y += 200) chart.chartAround({ x: SANDS.width - 40, y });
+    const { lines } = fieldMap(chart, { walls: [], gates: [cleft] }, SANDS);
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines).toEqual(fieldMap(chart, { walls: [], gates: [] }, SANDS).lines);
+  });
+
   it("should change its key with the charted ground and the walls, not otherwise", () => {
     const chart = new FieldChart(FOREST_SIZE);
     chart.chartAround({ x: 1500, y: 1000 });
