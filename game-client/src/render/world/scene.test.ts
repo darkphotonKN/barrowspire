@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ArtLibrary } from "@/render/art/library";
 import { MANIFEST_VERSION, type ArtManifest, type ArtSheet } from "@/render/art/manifest";
 import type { WallState } from "@/types/gameState";
+import { BARROW_HEX } from "@/utils/theme";
 import { BAKE } from "./bake";
 import { doorGaps, planBuildings } from "./buildingLooks";
 import { EAST_DOOR_WALLS } from "./eastDoor.fixture";
@@ -17,11 +18,14 @@ import {
   addRoof,
   addWallPieces,
   addWalls,
+  addWildEdge,
   showLook,
+  wildFrame,
   type GroundWorld,
 } from "./scene";
 import { projectedBounds } from "@/render/iso";
 import { ChunkGrid } from "./chunks";
+import type { WildStanding } from "./wildEdge";
 import { FADED_ALPHA } from "./occlusion";
 import { TOWER_GROUND } from "./ground";
 import {
@@ -88,6 +92,7 @@ function stubScene() {
     for (const m of [
       "setOrigin",
       "setCrop",
+      "setTint",
       "setRotation",
       "setScale",
       "add",
@@ -728,6 +733,18 @@ describe("GroundLayer running on past an outdoor world's edge (FS-J08ZC §B R5, 
     new GroundLayer(map.scene, art, { width: 400, height: 400, kind: "field", margin: 120 });
     expect(rts[0].stamps.length).toBeGreaterThan(map.rts[0].stamps.length);
   });
+
+  // FS-J08ZC §B R9: a wild edge's flat pieces lie in the ground, under their own darkening
+  it("should paint the wild edge's flat pieces into the ground over its tiles, each under its shade", () => {
+    const { art: withTuft } = library(["ground_grass", "decal_grass_tuft"]);
+    const wild = [{ sheet: "decal_grass_tuft", animation: "variants", index: 3, at: { x: -200, y: 100 }, shade: BARROW_HEX.slate }];
+    const { scene, rts } = groundStage();
+    new GroundLayer(scene, withTuft, { ...world, wild });
+    const tufts = rts[0].stamps.filter((s) => s.config?.tint === BARROW_HEX.slate);
+    expect(tufts).toHaveLength(1);
+    // laid after every ground tile, so it lies over them
+    expect(rts[0].stamps.indexOf(tufts[0])).toBe(rts[0].stamps.length - 1);
+  });
 });
 
 // ── Wall shadows painted into the ground (FS-V8FT3 §E) ───────────────────
@@ -1085,5 +1102,72 @@ describe("Occluders.hold and alphaFor", () => {
     occluders.add([over]);
     expect(over.getBounds).toHaveBeenCalledTimes(1);
     expect(occluders.size).toBe(1);
+  });
+});
+
+// ── The wild edge's standing pieces (FS-J08ZC §C R17–R20) ───────────────
+
+describe("addWildEdge (FS-J08ZC §C R17–R20)", () => {
+  const piece = (sheet: string, at: { x: number; y: number }, standIn?: string): WildStanding => ({
+    sheet,
+    ...(standIn ? { standIn } : {}),
+    index: 1,
+    at,
+    side: "w",
+    band: "thicket",
+    low: false,
+    past: -at.x,
+    dusk: 0.1,
+    tint: BARROW_HEX.slate,
+  });
+  const reach = projectedBounds(2000, 2200, 64);
+
+  it("should stand each piece as its sheet, else its stand-in, tinted and sorted by its foot", () => {
+    const { scene, made } = stubScene();
+    const { art } = library(["tree_oak", "rock"]);
+    const drawn = addWildEdge(scene, art, [piece("tree_oak", { x: -100, y: 300 }), piece("wild_crag", { x: -200, y: 500 }, "rock")], reach);
+    expect(drawn.sprites.map(sheetOf)).toEqual(["tree_oak", "rock"]);
+    expect(drawn.skipped).toEqual([]);
+    for (const p of made) expect(p.calls.setTint).toEqual([[BARROW_HEX.slate]]);
+    expect(made.map((m) => m.depth)).toEqual([worldDepth(-100, 300), worldDepth(-200, 500)]);
+    // never a pointer target: nothing made interactive
+    for (const p of made) expect(p.calls.setInteractive).toBeUndefined();
+  });
+
+  it("should skip a piece with neither its sheet nor its stand-in, naming it once, and throw nothing", () => {
+    const { scene, made } = stubScene();
+    const { art } = library(["rock"]);
+    const pieces = [piece("wild_mesa", { x: -100, y: 300 }, "desert_outcrop"), piece("wild_mesa", { x: -150, y: 900 }, "desert_outcrop"), piece("rock", { x: -60, y: 200 })];
+    const drawn = addWildEdge(scene, art, pieces, reach);
+    expect(drawn.skipped).toEqual(["wild_mesa"]);
+    expect(made).toHaveLength(1);
+  });
+
+  it("should show a piece only while its chunk is near the camera and no building hides the outside", () => {
+    const { scene, made } = stubScene();
+    const { art } = library(["tree_oak"]);
+    const at = { x: -100, y: 300 };
+    const drawn = addWildEdge(scene, art, [piece("tree_oak", at)], reach);
+    const { chunks } = drawn;
+    expect(made[0].visible).toBe(true);
+    // the player steps into a building: the outside blacks out (FS-9PN7X), the piece with it
+    expect(drawn.outdoors).toHaveLength(1);
+    expect(drawn.outdoors[0].at).toEqual(at);
+    for (const part of drawn.outdoors[0].parts) part.setVisible(false);
+    expect(made[0].visible).toBe(false);
+    for (const part of drawn.outdoors[0].parts) part.setVisible(true);
+    expect(made[0].visible).toBe(true);
+    // the camera far off: its chunk hidden, and stepping out does not show it
+    const s = worldToScreen(at.x, at.y);
+    chunks.update({ x: s.x + 1500, y: s.y + 900, width: 100, height: 100 });
+    expect(made[0].visible).toBe(false);
+    for (const part of drawn.outdoors[0].parts) part.setVisible(true);
+    expect(made[0].visible).toBe(false);
+  });
+
+  it("should know a sheet's frame as drawn, in screen px, and none for a sheet it lacks", () => {
+    const { art } = library(["tree_oak"]);
+    expect(wildFrame(art)("tree_oak")).toEqual({ width: 136, height: 177, anchor: { x: 0.2, y: 0.9 } });
+    expect(wildFrame(art)("wild_mesa")).toBeUndefined();
   });
 });

@@ -195,6 +195,11 @@ export interface GroundOptions {
    */
   overlay?: readonly GroundPiece[];
   /**
+   * The wild edge's flat pieces (FS-J08ZC §B R9): decals and patches past an outdoor world's edge,
+   * each under its own darkening, laid over the ground and its overlay. Absent, none.
+   */
+  wild?: readonly GroundPiece[];
+  /**
    * An outdoor world's ground runs on past its edge (FS-J08ZC §B R5): screen px past the projected
    * map, the camera's margin, out to which every tile the camera can show is laid in the world's own
    * ground, darkened by {@link wildDusk}, its roads running on and fading over {@link ROAD_RUN_ON}
@@ -657,6 +662,7 @@ export function planGroundLayer({
       : planGround({ ...world, trodden: look.trodden, litterShade: look.litterShade, trailShade: look.trailShade })),
     ...(look.decals ? planDecals({ ...world, houses }) : []),
     ...(world.overlay ?? []),
+    ...(world.wild ?? []),
     ...planFloors(houses, seed, look.floor, look.floorFor),
   ];
   return where ? pieces.filter((p) => where(p.at)) : pieces;

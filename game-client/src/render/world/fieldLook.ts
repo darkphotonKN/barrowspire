@@ -467,15 +467,29 @@ export const torchRadius = (look: FieldLook): number => look.torch ?? PLAYER_TOR
 export const isInteriorField = (place: string): boolean => INTERIOR_FIELDS.has(place);
 
 /**
- * How a field's ground meets its map's edge (FS-J08ZC §B R5, R7): an outdoor field's runs on over
- * the whole camera reach, out to the camera's `margin`; an interior's fades into the pitch the camera
- * shows past it, as it always has.
+ * The dev rooms (FS-BDRTJ, FS-JMQ16 §H R37): no outdoor world, however lit, since their dark past the
+ * edge is their look (FS-J08ZC §A R1). Only the wild edge reads this; the test room is still drawn in
+ * the Meadows' daylight and its gates are no doors ({@link isInteriorField}).
+ */
+const DEV_ROOMS: ReadonlySet<string> = new Set<string>(["dev_test_room", "dev_cellar_1", "dev_cellar_2"] satisfies FieldId[]);
+
+/**
+ * Whether `place` (a field id, or `hub`) is an outdoor world (FS-J08ZC §A R1, CONTEXT.md "Outdoor
+ * world"): its ground runs on past its edge under its wild edge. The hub and every field but an
+ * interior and a dev room; a field not yet known is, as it is drawn as the Meadows.
+ */
+export const isOutdoorWorld = (place: string): boolean => !isInteriorField(place) && !DEV_ROOMS.has(place);
+
+/**
+ * How a field's ground meets its map's edge (FS-J08ZC §B R5, R7): an outdoor world's runs on over
+ * the whole camera reach, out to the camera's `margin`; an interior's or a dev room's fades into the
+ * pitch the camera shows past it, as it always has.
  */
 export function fieldGroundEdge(
   field: string,
   margin: number,
 ): { runOn: true; margin: number } | { fadeEdge: true } {
-  return isInteriorField(field) ? { fadeEdge: true } : { runOn: true, margin };
+  return isOutdoorWorld(field) ? { runOn: true, margin } : { fadeEdge: true };
 }
 
 /** Every field's look, by field id: each interior world's is {@link INTERIOR_WORLD_LOOK}, but a castle floor's and a tomb level's their own. */

@@ -16,6 +16,7 @@ import {
   fieldGroundEdge,
   fieldLook,
   isInteriorField,
+  isOutdoorWorld,
 } from "./fieldLook";
 import { planGroundLayer } from "./ground";
 import { BARRENS_FURNISHINGS, BARRENS_GRASS, BARRENS_ROADS } from "./barrensRoads";
@@ -54,6 +55,20 @@ describe("past a field's map: no tint, no horizon (FS-KSD6K §Requirements 13; F
     for (const id of outdoor) expect(fieldGroundEdge(id, 120), id).toEqual({ runOn: true, margin: 120 });
     for (const id of Object.keys(FIELD_LOOKS).filter(isInteriorField))
       expect(fieldGroundEdge(id, 120), id).toEqual({ fadeEdge: true });
+  });
+
+  // FS-J08ZC §A R1: the dev rooms are no outdoor world, lit or not; their dark is their look
+  it("should fade the dev rooms' ground into pitch, lit as the Meadows or not, and keep each one's look", () => {
+    for (const id of ["dev_test_room", "dev_cellar_1", "dev_cellar_2"]) {
+      expect(isOutdoorWorld(id), id).toBe(false);
+      expect(fieldGroundEdge(id, 120), id).toEqual({ fadeEdge: true });
+    }
+    // the test room is still drawn in the Meadows' daylight, and reads as no interior to its gates
+    expect(fieldLook("dev_test_room")).toBe(MEADOWS_LOOK);
+    expect(isInteriorField("dev_test_room")).toBe(false);
+    for (const id of ["hub", "gentle_meadows", "forlorn_fen", "wayfarers_road", "ashmar_sands", "greywold_barrens", "somewhere_new"])
+      expect(isOutdoorWorld(id), id).toBe(true);
+    for (const id of Object.keys(FIELD_LOOKS).filter(isInteriorField)) expect(isOutdoorWorld(id), id).toBe(false);
   });
 });
 

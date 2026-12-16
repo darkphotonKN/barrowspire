@@ -36,8 +36,10 @@ import {
   addPerimeter,
   addProp,
   addWalls,
+  addWildEdge,
   castlePassage,
   doorsInLandmarks,
+  edgeKitOf,
   fieldGroundEdge,
   fieldLook,
   forestStatics,
@@ -68,12 +70,14 @@ import {
   planTombKeepOuts,
   planTreeStands,
   planVerges,
+  planWildEdge,
   showState,
   splitBuildings,
   splitCastle,
   standSheet,
   tileHash,
   torchRadius,
+  wildFrame,
   worldSeed,
   type CastleLook,
   type FenPiece,
@@ -85,7 +89,9 @@ import {
   type Occupant,
   type WaterSurface,
   type Scenery,
+  type WildEdgePlan,
 } from "@/render/world";
+import type { ChunkVisibility } from "@/render/world/chunks";
 import { clearOfHuts, hutGround, hutKitOf, planHutKit, planHutStilts, type HutStilts } from "@/render/world/hutKit";
 import { GROUND_DEPTH } from "@/render/world/scene";
 import { CastleWalls } from "@/render/world/castleWalls";
@@ -139,7 +145,7 @@ import { FALLEN_LINE, FallenCountdown, fallenFrame, isFallen } from "./fieldFall
 import { fieldRefusalCopy } from "./fieldRefusals";
 import { gateAt, gateEdges } from "./hubGates";
 import { gateKind, gateRoads, gateSign, type GateKind } from "./fieldGates";
-import { afterFrameSetUp, boundCamera, followWith, relayoutOn, viewport, zoomWorldView } from "@/render/viewport";
+import { afterFrameSetUp, boundCamera, followWith, relayoutOn, viewRect, viewport, zoomWorldView } from "@/render/viewport";
 import { usePartyStore } from "@/stores/partyStore";
 import { useGameStore } from "@/stores/gameStore";
 import { useQuestStore } from "@/stores/questStore";
@@ -350,6 +356,8 @@ export class FieldScene extends Phaser.Scene {
   private hutsDrawn = false;
   /** The keep-outs' dressing and the verges, each piece where it stands: hidden by footprint while the player is in a hut. */
   private outdoors: Scenery[] = [];
+  /** The wild edge's standing pieces, shown as the camera passes their chunks (FS-J08ZC §C R17); none indoors. */
+  private wildChunks?: ChunkVisibility;
   /** A fen's wisps, each bobbing slowly over its point, never off it (FS-T1V3G §C R23); none under reduced motion. */
   private wisps: { sprite: Phaser.GameObjects.Sprite; y: number; phase: number }[] = [];
   /** A tomb's gold glints, each twinkling on its own phase (FS-RSRDG §E R34); held still under reduced motion. */
@@ -978,6 +986,9 @@ export class FieldScene extends Phaser.Scene {
     this.followedSprite = undefined;
     this.groundDrawn = false;
     this.groundLayer = undefined;
+    // the display list took the wild edge's sprites; the next visit plans its own (FS-J08ZC §C R11)
+    this.wildChunks?.clear();
+    this.wildChunks = undefined;
     this.obstaclesDrawn = false;
     // the blackout and the silhouette go with the visit; the display list took the drawn parts
     this.huts?.view.destroy();
@@ -1054,6 +1065,8 @@ export class FieldScene extends Phaser.Scene {
     this.lightMap?.carry(self ? { x: self.sprite.x, y: self.sprite.y } : null);
     this.lightMap?.update(time);
     this.followMapOverlay();
+    // the wild edge near the camera shown, the rest hidden (FS-J08ZC §C R17)
+    this.wildChunks?.update(viewRect(this.cameras.main));
     const selfBody = self?.sprite.getByName("body") as Phaser.GameObjects.Sprite | null | undefined;
     this.castleWalls?.follow(self?.pos, delta);
     this.occluders.update(
@@ -1535,6 +1548,10 @@ export class FieldScene extends Phaser.Scene {
     this.groundDrawn = true;
     const { width, height } = this.size;
     const look = this.look.ground;
+    // an outdoor field's wild edge, planned once with the first state, which carries its gates; its
+    // flat pieces lie in the ground, the rest stand (FS-J08ZC §C R9, R11)
+    const wild = this.planWild(gates);
+    this.drawWild(wild);
     if (GroundLayer.available(this.art, "field", look)) {
       const seed = worldSeed("field");
       // a hut's walls are no stand: no litter under them (FS-6J5F3 §C R21); nor a fen's water or ruin
@@ -1567,6 +1584,7 @@ export class FieldScene extends Phaser.Scene {
         // a fen's bog water and boardwalks (FS-T1V3G §C R20, R21); the Barrens' broken paving (FS-94CK3 §J R51);
         // a castle floor's rooms (FS-94CK3 §J R54)
         ...(overlay ? { overlay } : {}),
+        ...(wild ? { wild: wild.flat } : {}),
         // outdoors the ground runs on over the camera's reach; indoors it fades into pitch (FS-J08ZC §B R5, R7)
         ...fieldGroundEdge(this.field, CAMERA_MARGIN),
       });
@@ -1581,6 +1599,43 @@ export class FieldScene extends Phaser.Scene {
     ground.lineStyle(4, BARROW_HEX.brass, 0.4);
     ground.strokeRect(0, 0, width, height);
     plane.surface.add(ground);
+  }
+
+  /**
+   * The field's wild edge (FS-J08ZC §C R10, R11, §D R23): planned from its edge kit over the camera's
+   * reach, each of its edge gates keeping a corridor. None for an interior, a dev room or a field with
+   * no kit.
+   */
+  private planWild(gates: readonly GateState[]): WildEdgePlan | undefined {
+    const kit = edgeKitOf(this.field);
+    if (!kit) return undefined;
+    const { width, height } = this.size;
+    return planWildEdge({
+      width,
+      height,
+      reach: projectedBounds(width, height, CAMERA_MARGIN),
+      kit,
+      gates: gates.map((gate) => ({ at: gate.position, range: gate.range })),
+      keepClear: [],
+      seed: worldSeed("field"),
+      frame: wildFrame(this.art),
+    });
+  }
+
+  /**
+   * The wild edge's standing pieces (FS-J08ZC §C R17–R20), in chunks over the ground's reach shown
+   * as the camera passes, and among the outdoor scenery that blacks out in a hut (R19). A sheet with
+   * no stand-in either is named once.
+   */
+  private drawWild(plan: WildEdgePlan | undefined): void {
+    if (!plan || plan.standing.length === 0) return;
+    const { width, height } = this.size;
+    const drawn = addWildEdge(this, this.art, plan.standing, projectedBounds(width, height, CAMERA_MARGIN));
+    this.wildChunks = drawn.chunks;
+    this.wildChunks.update(viewRect(this.cameras.main));
+    this.outdoors.push(...drawn.outdoors);
+    if (drawn.skipped.length > 0)
+      console.warn(`${this.field}: no art for ${drawn.skipped.map((s) => `"${s}"`).join(", ")}; that wild edge is not drawn`);
   }
 
   /**

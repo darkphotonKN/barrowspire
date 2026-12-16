@@ -348,6 +348,13 @@ export const HUB_APRONS = [
 ] as const;
 
 /**
+ * What the hub's wild edge keeps its standing feet out of (FS-J08ZC §C R15): the town's own dressing
+ * past its edge. Empty until I-J08ZC-5 builds it (the aprons, the Spire facade's footprint and frame,
+ * the east road's fences, the daylight pool, the old trees' radii); HubScene already plans with it.
+ */
+export const HUB_WILD_KEEP_CLEAR: readonly Rect[] = [];
+
+/**
  * The Spire's entrance (FS-0XMCP R15–R17): one baked prop beyond the north edge, its origin the
  * foot of the great door's threshold, centred on the Spire gate. Its steps run down to the edge.
  * It is the gate's own building, so the keep-out rule does not apply to it; it sorts behind

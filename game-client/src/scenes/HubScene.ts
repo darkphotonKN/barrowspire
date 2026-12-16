@@ -107,13 +107,18 @@ import {
   PLACEHOLDER_STONE,
   addProp,
   addWalls,
+  addWildEdge,
   coverOf,
+  edgeKitOf,
+  planWildEdge,
   showState,
   housesFrom,
   insideHouse,
   tileHash,
+  wildFrame,
   worldSeed,
   type BuiltWalls,
+  type WildEdgePlan,
   type Cover,
   type Figure,
   type Occupant,
@@ -133,11 +138,13 @@ import {
   HUB_FENCES,
   HUB_GATE_DRESSING,
   HUB_HEARTH,
+  HUB_KEEP_OUT,
   HUB_PATHS,
   HUB_SIZE,
   HUB_SPIRE_FACADE,
   HUB_STALLS,
   HUB_WASHING_LINE,
+  HUB_WILD_KEEP_CLEAR,
   HUB_WELL,
   fenceSegments,
   type PropSpot,
@@ -196,7 +203,8 @@ const HUB_ONE_SHOTS = ["queue_status", "world_handoff", "world_handoff_failed", 
 import {
   trimCrop,
 } from "@/render/world/walls";
-import { afterFrameSetUp, boundCamera, crispen, followWith, relayoutOn, viewport, zoomWorldView } from "@/render/viewport";
+import { afterFrameSetUp, boundCamera, crispen, followWith, relayoutOn, viewRect, viewport, zoomWorldView } from "@/render/viewport";
+import type { ChunkVisibility } from "@/render/world/chunks";
 import type { MinimapStage } from "@/ui/minimap";
 import { browserMinimapStore, type MinimapModeStore } from "@/ui/minimapMode";
 import type { ModeIconStage } from "@/ui/minimapModeIcon";
@@ -754,6 +762,8 @@ export class HubScene extends Phaser.Scene {
   private auras?: Auras;
   /** Baked ground, when the manifest has it; otherwise the placeholder floor. */
   private groundLayer?: GroundLayer;
+  /** The wild edge's standing pieces, shown as the camera passes their chunks (FS-J08ZC §C R17). */
+  private wildChunks?: ChunkVisibility;
   /** FS-2325V §C.7: carries the player's torch, replacing the overlay pool. */
   private lightMap?: LightMap;
   /** World effects over the baked fx sheets (FS-KYPQ9 §B): the chimneys' smoke. */
@@ -906,6 +916,9 @@ export class HubScene extends Phaser.Scene {
     // hostile here, so no strike-mark.
     ensurePointerLook(this, this.art)?.base("hand");
 
+    // The wild edge past the town's edge, planned once from its kit, its gates and what already
+    // stands there: its flat pieces lie in the ground, the rest stand (FS-J08ZC §C R9–R11, R15).
+    const wild = this.planWild();
     // Baked ground with dirt paths when the manifest has it (FS-2325V §C.1), running on past every
     // edge over the camera's reach, darkening, the gates' aprons fading into it (FS-0XMCP R18;
     // FS-J08ZC §B R5, R8).
@@ -919,9 +932,11 @@ export class HubScene extends Phaser.Scene {
           runOn: true,
           margin: CAMERA_MARGIN,
           look: this.townGround(),
+          ...(wild ? { wild: wild.flat } : {}),
         })
       : undefined;
     if (!this.groundLayer) this.drawGround();
+    this.drawWild(wild);
     this.bindInput();
     this.bindMinimapKey();
     this.bindMinimapPointer();
@@ -1338,6 +1353,9 @@ export class HubScene extends Phaser.Scene {
     this.scenery = undefined;
     this.lightMap = undefined;
     this.groundLayer = undefined;
+    // the display list took the wild edge's sprites; the next visit plans its own (FS-J08ZC §C R11)
+    this.wildChunks?.clear();
+    this.wildChunks = undefined;
     this.minimap?.destroy();
     this.minimap = undefined;
     this.minimapStage = undefined;
@@ -1404,6 +1422,45 @@ export class HubScene extends Phaser.Scene {
     this.followAuras(time);
     this.showStashChest();
     this.carryTheTorch(time, delta);
+    // the wild edge near the camera shown, the rest hidden (FS-J08ZC §C R17)
+    this.wildChunks?.update(viewRect(this.cameras.main));
+  }
+
+  /**
+   * The hub's wild edge (FS-J08ZC §C R10, R11, R14, R15): from its edge kit over the camera's reach,
+   * a corridor at each of its gates, clear of its own dressing past the edge.
+   */
+  private planWild(): WildEdgePlan | undefined {
+    const kit = edgeKitOf("hub");
+    if (!kit) return undefined;
+    const { width, height } = HUB_SIZE;
+    const { at, range } = HUB_KEEP_OUT.gates;
+    return planWildEdge({
+      width,
+      height,
+      reach: projectedBounds(width, height, CAMERA_MARGIN),
+      kit,
+      gates: at.map(({ x, y }) => ({ at: { x, y }, range })),
+      keepClear: HUB_WILD_KEEP_CLEAR,
+      seed: worldSeed("hub"),
+      frame: wildFrame(this.art),
+    });
+  }
+
+  /**
+   * The wild edge's standing pieces (FS-J08ZC §C R17–R20), in chunks over the ground's reach shown
+   * as the camera passes, and among the street's outdoor scenery that blacks out indoors (R19). A
+   * sheet with no stand-in either is named once.
+   */
+  private drawWild(plan: WildEdgePlan | undefined): void {
+    if (!plan || plan.standing.length === 0) return;
+    const { width, height } = HUB_SIZE;
+    const drawn = addWildEdge(this, this.art, plan.standing, projectedBounds(width, height, CAMERA_MARGIN));
+    this.wildChunks = drawn.chunks;
+    this.wildChunks.update(viewRect(this.cameras.main));
+    this.outdoors.push(...drawn.outdoors);
+    if (drawn.skipped.length > 0)
+      console.warn(`hub: no art for ${drawn.skipped.map((s) => `"${s}"`).join(", ")}; that wild edge is not drawn`);
   }
 
   /** The stash chest stands open while this player's stash is (FS-VPD8Y R32, v1 pick). */

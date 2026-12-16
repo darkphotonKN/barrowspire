@@ -101,6 +101,22 @@ export interface Toggle {
 }
 
 /**
+ * One part shown by two keys (FS-J08ZC §C R17, R19): `near`, which a {@link ChunkVisibility} turns
+ * as the camera passes, and `other`, which something else turns (the indoor blackout's scenery
+ * rule). The part shows only while both say so. Both start shown.
+ */
+export function bothKeys(part: Toggle): { near: Toggle; other: Toggle } {
+  const shown = { near: true, other: true };
+  const key = (which: keyof typeof shown): Toggle => ({
+    setVisible: (visible: boolean) => {
+      shown[which] = visible;
+      return part.setVisible(shown.near && shown.other);
+    },
+  });
+  return { near: key("near"), other: key("other") };
+}
+
+/**
  * What stands in each chunk, shown while its chunk is near the camera and hidden otherwise
  * (§H.45). Until the first {@link update} every chunk counts as near.
  */
