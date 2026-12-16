@@ -1,6 +1,6 @@
 ---
 id: I-R1SG7-3
-status: open
+status: done
 implements: FS-R1SG7
 blocked_by: []
 labels: [ready-for-agent]

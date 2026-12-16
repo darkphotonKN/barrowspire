@@ -1,6 +1,6 @@
 ---
 id: I-J08ZC-1
-status: open
+status: done
 implements: FS-J08ZC
 blocked_by: []
 labels: [ready-for-agent]

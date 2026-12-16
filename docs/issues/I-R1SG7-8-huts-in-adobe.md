@@ -1,6 +1,6 @@
 ---
 id: I-R1SG7-8
-status: open
+status: done
 implements: FS-R1SG7
 blocked_by: [I-R1SG7-6]
 labels: []
