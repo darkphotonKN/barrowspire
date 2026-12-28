@@ -37,7 +37,17 @@ vi.mock("phaser", async () => {
     }
   }
   // `import * as Phaser` reads the module namespace, so the stand-in is the module itself.
-  const phaser = { AUTO: 0, Scale: { NONE: 0 }, Game, Scene, Plugins: { ScenePlugin }, GameObjects: { GameObject } };
+  // what the buffer rotation patches, empty here: freshBuffers.test.ts runs it on the real ones
+  const Wrappers = { WebGLBufferWrapper: class {}, WebGLVAOWrapper: class {}, WebGLGlobalWrapper: class {} };
+  const phaser = {
+    AUTO: 0,
+    Scale: { NONE: 0 },
+    Game,
+    Scene,
+    Plugins: { ScenePlugin },
+    GameObjects: { GameObject },
+    Renderer: { WebGL: { Wrappers } },
+  };
   return { ...phaser, default: phaser };
 });
 

@@ -28,6 +28,8 @@ import { GameUiBridge, lendUiBridge } from "@/ui/uiBridge";
 import { driveUiScene } from "./uiSceneLifecycle";
 import GameFrame from "./GameFrame";
 import { installCrispText } from "@/render/crispText";
+import { RENDER_CONFIG, paceSteps } from "@/render/frameCost";
+import { rotateBuffers, type Wrappers } from "@/render/freshBuffers";
 import {
   backingSize,
   fitView,
@@ -40,6 +42,8 @@ import { VIEWPORT_FIT_PLUGIN } from "@/render/viewport/ViewportFit";
 // Every game object rounded to the backing px (ADR-0057), installed once as the game's module
 // loads, before any game or scene exists.
 roundEveryObject(Phaser.GameObjects);
+// each batch in a GL buffer of its own: most of a frame's cost was one buffer rewritten in use
+rotateBuffers(Phaser.Renderer.WebGL.Wrappers as unknown as Wrappers);
 
 /** The game frame's CSS size: what the canvas is fitted into. */
 const frameSize = (frame: HTMLElement) => ({
@@ -92,11 +96,9 @@ export default function PhaserGame() {
       // every object rounds whenever its camera does (src/render/viewport/rounding.ts,
       // ADR-0057), so a still frame is crisp and a moving one does not shimmer.
       pixelArt: false,
-      render: {
-        roundPixels: true,
-        antialias: true,
-        pixelArt: false,
-      },
+      render: RENDER_CONFIG,
+      // a 120 Hz screen draws every second frame: 60 a second is what the easing is tuned to
+      callbacks: { preBoot: (game) => paceSteps(game.loop) },
       physics: {
         default: "arcade",
         arcade: {
