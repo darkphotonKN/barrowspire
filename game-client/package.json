@@ -17,6 +17,7 @@
     "format:check": "prettier --check \"src/**/*.{ts,tsx}\"",
     "lint:fence": "./lint-fence.sh",
     "bake": "node --max-old-space-size=16384 tools/bake/bake.mjs",
+    "perf:frames": "node tools/perf/frameCost.mjs",
     "contact:pages": "node tools/contact/pageRoundels.mjs",
     "contact:tome": "node tools/contact/openTome.mjs",
     "contact:quests": "node tools/contact/questLogIcon.mjs",

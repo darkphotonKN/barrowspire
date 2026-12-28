@@ -29,6 +29,12 @@ const HALO_KEY = "lightmap:halo";
 const FALLOFF_SIZE = 256;
 const HALO_SIZE = 64;
 
+/**
+ * The light-map's px per backing px, each way. It holds only soft gradients, stretched back smoothly,
+ * so a quarter looks the same and its refill and pools cost a sixteenth of the fill each frame.
+ */
+export const LIGHTMAP_SHARE = 1 / 4;
+
 /** A halo's radius as a share of its source's pool radius. */
 const HALO_SHARE = 0.16;
 const HALO_ALPHA = 0.55;
@@ -88,6 +94,11 @@ function ensureFalloff(
   scene.textures.addCanvas(key, canvas);
 }
 
+/** The light-map's size for a camera: {@link LIGHTMAP_SHARE} of its backing px, in whole px. */
+function textureSize(cam: { width: number; height: number }): { width: number; height: number } {
+  return { width: Math.ceil(cam.width * LIGHTMAP_SHARE), height: Math.ceil(cam.height * LIGHTMAP_SHARE) };
+}
+
 export class LightMap {
   private texture: Phaser.Textures.DynamicTexture;
   private readonly image: Phaser.GameObjects.Image;
@@ -119,11 +130,8 @@ export class LightMap {
     const existing = scene.textures.exists(TEXTURE_KEY)
       ? (scene.textures.get(TEXTURE_KEY) as Phaser.Textures.DynamicTexture)
       : undefined;
-    // the backing store's px, not the logical view's: sharp at any render scale (FS-ZAJMH R6);
-    // at the camera's exact size, odd or not (see `fit`)
-    this.texture =
-      existing ??
-      scene.textures.addDynamicTexture(TEXTURE_KEY, cam.width, cam.height, false)!;
+    // a share of the backing store's px, so it follows the render scale (FS-ZAJMH R6)
+    this.texture = existing ?? this.makeTexture(cam);
 
     this.image = scene.add
       .image(0, 0, TEXTURE_KEY)
@@ -236,14 +244,15 @@ export class LightMap {
     // stamp as it plays the texture's commands back, so a stamp's transparent corners add
     // nothing to the pools under it. There are a few dozen sources at most, and only those in
     // view. The commands are buffered until render(), below.
+    const scale = cam.zoomX * LIGHTMAP_SHARE;
     this.texture.fill(this.ambient, 1);
     const lit = cullInto(this.sources, view, this.visible);
-    for (const s of lit) this.stamp(s, view, cam.zoomX, timeMs, 1);
+    for (const s of lit) this.stamp(s, view, scale, timeMs, 1);
     this.expire(timeMs);
     for (const s of cullInto(this.transients, view, this.visibleTransients))
-      if (!(s as Transient).hidden) this.stamp(s, view, cam.zoomX, timeMs, 1);
+      if (!(s as Transient).hidden) this.stamp(s, view, scale, timeMs, 1);
     if (this.carriedAlpha > 0.01)
-      this.stamp(this.carried, view, cam.zoomX, timeMs, this.carriedAlpha);
+      this.stamp(this.carried, view, scale, timeMs, this.carriedAlpha);
     this.texture.render();
 
     this.placeHalos(lit, timeMs);
@@ -270,7 +279,7 @@ export class LightMap {
     if (i >= 0) this.transients.splice(i, 1);
   }
 
-  /** A pool at its place in the view, in the texture's backing px: `zoom` px per world unit. */
+  /** A pool at its place in the view, in the texture's px: `zoom` of them per world unit. */
   private stamp(
     s: LightSource,
     view: ReturnType<typeof viewRect>,
@@ -318,31 +327,32 @@ export class LightMap {
       this.halos[i].setVisible(false);
   }
 
+  /** The texture for `cam`: whole px, rounded up so that drawn back it reaches the view's far edges. */
+  private makeTexture(cam: { width: number; height: number }): Phaser.Textures.DynamicTexture {
+    const { width, height } = textureSize(cam);
+    // never `forceEven`: Phaser would lift an odd side by one, the size would never match, and the
+    // texture would be made again every frame
+    const texture = this.scene.textures.addDynamicTexture(TEXTURE_KEY, width, height, false)!;
+    // a pool rounded to this texture's px would step against the world as the camera moves
+    if (texture.camera) (texture.camera as { roundPixels: boolean }).roundPixels = false;
+    return texture;
+  }
+
   /**
-   * Full-canvas at the camera's backing size, drawn back at 1/zoom so it covers the logical view
-   * exactly (FS-2325V "Edge States", FS-ZAJMH R6). Checked each frame, so a window resize or a
+   * Full-canvas at {@link LIGHTMAP_SHARE} of the camera's backing size, drawn back over the logical view (FS-2325V "Edge States", FS-ZAJMH R6). Checked each frame, so a window resize or a
    * render-scale change is followed on the next frame whichever order the re-fit ran in.
    */
   private fit(cam: { width: number; height: number; zoomX: number }): void {
-    if (
-      this.texture.width !== cam.width ||
-      this.texture.height !== cam.height
-    ) {
+    const { width, height } = textureSize(cam);
+    if (this.texture.width !== width || this.texture.height !== height) {
       // made again, not resized (ADR-0057 §Render textures): the reason is gone, Phaser 3.90's
       // DynamicTexture.setSize left its GL target at the old size and Phaser 4.2.1's resizes it
       // (probe: drawn right after 64 -> 200x160). Kept because it is harmless: a resize is rare
       // and the texture is refilled every frame, so a fresh one costs nothing seen.
       this.texture.destroy();
-      // never `forceEven`: Phaser would lift an odd side by one, the size would never match the
-      // camera, and the full-screen texture would be made again every frame
-      this.texture = this.scene.textures.addDynamicTexture(
-        TEXTURE_KEY,
-        cam.width,
-        cam.height,
-        false,
-      )!;
-      this.image.setTexture(TEXTURE_KEY).setSize(cam.width, cam.height);
+      this.texture = this.makeTexture(cam);
+      this.image.setTexture(TEXTURE_KEY).setSize(width, height);
     }
-    this.image.setScale(1 / cam.zoomX);
+    this.image.setScale(1 / (cam.zoomX * LIGHTMAP_SHARE));
   }
 }

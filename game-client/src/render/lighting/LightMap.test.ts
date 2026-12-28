@@ -14,7 +14,7 @@ vi.mock("phaser", async () => {
   return { ...phaser, default: phaser };
 });
 
-const { LightMap } = await import("./LightMap");
+const { LIGHTMAP_SHARE, LightMap } = await import("./LightMap");
 const { EventEmitter } = await import("eventemitter3");
 
 interface Stamp {
@@ -52,7 +52,8 @@ function fakeScene(renderScale = 1, scroll = { x: 0, y: 0 }) {
         y: number,
         cfg: { tint: number; alpha: number; scale: number },
       ) => {
-        stamps.push({ x, y, tint: cfg.tint, alpha: cfg.alpha, scale: cfg.scale });
+        // in the screen's backing px, whatever share of them the texture has
+        stamps.push({ x: x / LIGHTMAP_SHARE, y: y / LIGHTMAP_SHARE, tint: cfg.tint, alpha: cfg.alpha, scale: cfg.scale });
       },
     };
     made.push(t);
@@ -289,13 +290,13 @@ describe("LightMap fixed sources removed one at a time (FS-9PN7X §D.6)", () => 
 describe("LightMap at a render scale (FS-ZAJMH R6: follows the backing store, aligned with the world)", () => {
   const pool = { radius: 100, color: BARROW_HEX.ember, intensity: 0.8, flicker: 0, seed: 1 };
 
-  it.each([1, 1.5, 2])("should be as big as the backing store at render scale %s, drawn back over the logical view", (rs) => {
+  it.each([1, 1.5, 2])("should be a quarter of the backing store each way at render scale %s, drawn back over the logical view", (rs) => {
     const fake = fakeScene(rs);
     const map = new LightMap(fake.scene as unknown as Scene, BARROW_HEX.slate);
     map.update(0);
-    expect([fake.texture.width, fake.texture.height]).toEqual([Math.round(1080 * rs), Math.round(720 * rs)]);
+    expect([fake.texture.width, fake.texture.height]).toEqual([Math.ceil(270 * rs), Math.ceil(180 * rs)]);
     expect(fake.placed.origin).toEqual([0, 0]);
-    expect(fake.placed.scale).toBe(1 / rs);
+    expect(fake.placed.scale).toBe(4 / rs);
   });
 
   it("should stamp each pool at its place in the view, in backing px, as big as the world draws it", () => {
@@ -324,23 +325,23 @@ describe("LightMap at a render scale (FS-ZAJMH R6: follows the backing store, al
     Object.assign(fake.scene.cameras.main, { width: 2160, height: 1440, zoomX: 2 });
     map.update(16);
     expect(fake.made.map((t) => [t.width, t.height, t.destroyed])).toEqual([
-      [1080, 720, true],
-      [2160, 1440, false],
+      [270, 180, true],
+      [540, 360, false],
     ]);
     expect(fake.placed.textures).toBe(1);
-    expect(fake.placed.scale).toBe(0.5);
+    expect(fake.placed.scale).toBe(2);
   });
 
   // a window that fits the camera to an odd side: Phaser rounds a dynamic texture up to even by
   // default, and a texture one px off the camera was destroyed and made again every frame, a
   // full-screen framebuffer a frame (seen 2026-11-22: 1378x775 camera, 1378x776 texture)
-  it("should build its texture once for a camera with an odd side, at the camera's exact size", () => {
+  it("should build its texture once for a camera with an odd side, rounded up to cover it", () => {
     const fake = fakeScene(1);
     Object.assign(fake.scene.cameras.main, { width: 1377, height: 775 });
     const map = new LightMap(fake.scene as unknown as Scene, BARROW_HEX.slate);
     for (let t = 0; t < 10; t++) map.update(t * 16);
     expect(fake.addDynamicTexture).toHaveBeenCalledTimes(1);
-    expect([fake.texture.width, fake.texture.height]).toEqual([1377, 775]);
+    expect([fake.texture.width, fake.texture.height]).toEqual([345, 194]);
   });
 
   it("should make its texture afresh when a scene starts at another render scale than the last", () => {
@@ -349,8 +350,8 @@ describe("LightMap at a render scale (FS-ZAJMH R6: follows the backing store, al
     Object.assign(fake.scene.cameras.main, { width: 1620, height: 1080, zoomX: 1.5 });
     new LightMap(fake.scene as unknown as Scene, BARROW_HEX.slate);
     expect(fake.made.map((t) => [t.width, t.height, t.destroyed])).toEqual([
-      [1080, 720, true],
-      [1620, 1080, false],
+      [270, 180, true],
+      [405, 270, false],
     ]);
   });
 });
